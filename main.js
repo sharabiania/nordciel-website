@@ -18,7 +18,7 @@ const F_MED = `${FONTS}/space-grotesk@5.1.0/files/space-grotesk-latin-500-normal
 const F_BODY = `${FONTS}/inter@5.1.0/files/inter-latin-400-normal.woff`;
 
 const COL = { mint: 0x3df5b0, violet: 0x7b6cff, cyan: 0x2bd9ff, text: 0xe8ecff, muted: 0x9aa3c7, dark: 0x050816 };
-const SECTIONS = ['home', 'work', 'services', 'news', 'contact'];
+const SECTIONS = ['home', 'work', 'news', 'services', 'contact'];
 const navLabels = () => SECTIONS.map((s) => up(`nav.${s}`));
 /** A section's two-digit number, as shown above its title ("02"). */
 const secNum = (name) => String(SECTIONS.indexOf(name) + 1).padStart(2, '0');
@@ -385,6 +385,7 @@ function T(str, o = {}) {
   t.lineHeight = o.lh || 1.2;
   t.letterSpacing = o.ls || 0;
   if (o.maxWidth) t.maxWidth = o.maxWidth;
+  if (o.colorRanges) t.colorRanges = o.colorRanges; // { index of the first character: colour }
   if (o.glow != null) {
     t.outlineWidth = 0;
     t.outlineBlur = t.fontSize * 0.5;
@@ -877,6 +878,37 @@ const MINIS = {
       c.rotation.z = -b.rotation.z * (4 / 3) + A * (7 / 3) + (5 * Math.PI) / 6;
     });
   }, { glow: COL.cyan, tilt: 0.2, sway: 0.35 }),
+
+  // Consulting: a compass. The needle is knocked off course, swings, and settles on north.
+  compass: () => mini((g, tick) => {
+    const dial = at(new THREE.Group(), 0, 0.04, 0);
+    const back = cyl(0.36, 0.05, TINT.ink, 0, 0, 0, 24);
+    back.rotation.x = Math.PI / 2;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.028, 6, 32), matte(COL.cyan, 0.5));
+    const marks = [0, 1, 2, 3].map((i) => {
+      const a = (i * Math.PI) / 2;
+      const m = box(0.03, 0.08, 0.02, i ? TINT.paper : COL.mint, Math.sin(a) * 0.27, Math.cos(a) * 0.27, 0.035, 0.5);
+      m.rotation.z = -a;
+      return m;
+    });
+    const half = (c, up) => {
+      const m = at(new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.23, 4), matte(c, 0.6)), 0, up * 0.115, 0);
+      m.rotation.z = up > 0 ? 0 : Math.PI;
+      return m;
+    };
+    const needle = at(new THREE.Group(), 0, 0, 0.06);
+    needle.scale.z = 0.4;
+    needle.add(half(COL.mint, 1), half(TINT.paper, -1));
+    dial.add(back, rim, ...marks, needle, orb(0.035, COL.cyan, 0, 0, 0.075, 0.8));
+    g.add(dial, box(0.3, 0.06, 0.16, TINT.slate, 0, FLOOR + 0.03, 0));
+    const north = marks[0].material;
+    tick((t) => {
+      const p = t % 3.6;
+      const a = (Math.floor(t / 3.6) % 2 ? -1 : 1) * 2.6 * Math.exp(-1.9 * p) * Math.sin(6.5 * p);
+      needle.rotation.z = a;
+      north.emissiveIntensity = 0.3 + 0.9 * (1 - Math.min(1, Math.abs(a) * 4)); // north lights up once it is found
+    });
+  }, { glow: COL.mint, tilt: 0.2, sway: 0.45 }),
 };
 
 /** Rounded-square outline shared by the social glyphs. */
@@ -1093,6 +1125,48 @@ function Card(o) {
   return g;
 }
 
+/** Sizes of a wide card's parts: the miniature's stage on the left, the words on the right. */
+function wideCardMetrics(c, w, s) {
+  const stageW = s.stage * 1.25;
+  const x = -w / 2 + s.pad + stageW + 0.3;
+  const inner = w / 2 - s.pad - x;
+  const textH = s.num + 0.3 + s.title * 1.15 + 0.2 + estLines(c.body, s.body, inner) * s.body * s.lh;
+  return { stageW, x, inner, textH, h: s.pad * 2 + Math.max(s.stage, textH) };
+}
+
+// A card laid on its side: the miniature beside its number, title and
+// description. Used where there is the width for it (it has no footer).
+function WideCard(o) {
+  const { w, s } = o;
+  const k = wideCardMetrics(o, w, s);
+  const h = o.h ?? k.h;
+  const g = new THREE.Group();
+  const p = Panel(w, h);
+  g.add(p);
+  const model = (MINIS[o.icon] ?? MINIS.gears)();
+  const ms = s.stage / 1.15;
+  model.scale.setScalar(ms);
+  model.position.set(-w / 2 + s.pad + k.stageW / 2 + 0.15, 0.12 * ms, 0.5); // a little in from the edge, as it stands proud of the glass
+  model.userData.owner = o.owner;
+  icons.push(model);
+  g.add(model);
+  let y = k.textH / 2;
+  g.add(T(o.num, { font: F_MED, size: s.num, color: COL.mint, ls: 0.25, x: k.x, y, z: 0.14, fit: k.inner }));
+  y -= s.num + 0.3;
+  g.add(T(o.title, { font: F_DISPLAY, size: s.title, x: k.x, y, z: 0.2, fit: k.inner }));
+  y -= s.title * 1.15 + 0.2;
+  g.add(T(o.body, { size: s.body, color: COL.muted, lh: s.lh, maxWidth: k.inner, x: k.x, y, z: 0.08 }));
+  const e = addHit(p, o.owner, o.onClick, (v) => {
+    p.material.uniforms.uHover.value = v;
+    g.position.z = v * 0.3;
+    g.scale.setScalar(1 + v * 0.015);
+    model.userData.spin = 1 + v * 1.6;
+  });
+  e.tilt = { obj: g, panel: p, w, h, max: 0.1 };
+  g.userData.h = h;
+  return g;
+}
+
 function disposeTree(root) {
   root.traverse((o) => {
     if (o instanceof Text) { o.dispose(); return; }
@@ -1128,7 +1202,7 @@ function scaleFor(m) {
   if (m === 'tablet') {
     const byWidth = (innerWidth - 80) / MODES.tablet.W;
     // Landscape phones: also fit the home screen's height so it shows in full.
-    const byHeight = innerHeight < 500 ? (innerHeight - 92) / 7.1 : Infinity;
+    const byHeight = innerHeight < 500 ? (innerHeight - 92) / 7.5 : Infinity;
     return clamp(Math.min(byWidth, byHeight), 38, 75);
   }
   return clamp((innerWidth - 36) / MODES.phone.W, 38, 72);
@@ -1140,8 +1214,8 @@ function scaleFor(m) {
 const POSES = {
   home: [0, 0, 0, 0],
   work: [28, 3, -26, -0.7],
-  services: [-28, 6, -50, 0.7],
-  news: [28, 9, -76, -0.7],
+  news: [-28, 6, -50, 0.7],
+  services: [28, 9, -76, -0.7],
   contact: [0, 12, -104, 0],
 };
 const sections = {};
@@ -1222,7 +1296,7 @@ function makeCrystal() {
 
 // Visual config per card; the words come from the locale files (same order).
 // Work cards are configured per project in projects.js.
-const SERVICE_ICONS = ['devices', 'joystick', 'gears'];
+const SERVICE_ICONS = ['devices', 'joystick', 'gears', 'compass'];
 /** Translation for an optional key, or null when no locale defines it. */
 const optional = (key) => { const v = tr(key); return v === key ? null : v; };
 const projectCards = (cat) => cat.projects.map((p) => {
@@ -1258,6 +1332,55 @@ function Phonetic(o) {
   return T(tr('home.phonetic'), { color: COL.muted, ls: 0.06, ...o });
 }
 
+// For this many days the home teaser calls the newest news item "New"; after that, just "News".
+const NEW_FOR_DAYS = 60;
+
+/**
+ * Home teaser: the newest item in news.js as a slim pill that flies to the
+ * News section. The pill is sized to its words once they have been measured.
+ * o: { size, h, maxW, center (the pill is centred on its position instead of starting there), owner }
+ */
+function Teaser(o) {
+  const n = NEWS[0];
+  if (!n) return null;
+  const fresh = Date.now() - Date.parse(n.date) < NEW_FOR_DAYS * 864e5;
+  const tag = up(fresh ? 'news.new' : 'nav.news');
+  const label = `${tag}  ·  ${tr(`news.items.${n.id}.title`)}`;
+  const { size, h } = o;
+  const pad = h * 0.6;
+  const cv = size * 0.32; // half the chevron's height
+  const tail = size * 0.7 + cv; // the gap before the chevron, and the chevron
+  const maxText = o.maxW - pad * 2 - tail;
+  const w0 = Math.min(o.maxW, label.length * size * 0.56 + pad * 2 + tail);
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  g.add(body);
+  const p = Panel(w0, h, { radius: h / 2, fill: 0.16 });
+  const chev = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(-cv / 2, cv, 0), new V3(cv / 2, 0, 0), new V3(-cv / 2, -cv, 0)]),
+    new THREE.LineBasicMaterial({ color: COL.mint, transparent: true, opacity: 1 }));
+  let chevX = 0;
+  const place = (t) => {
+    const w = Math.min(maxText, textWidth(t, w0 - pad * 2 - tail)) + pad * 2 + tail;
+    const left = o.center ? -w / 2 : 0;
+    p.scale.x = w / w0;
+    p.material.uniforms.uSize.value.x = w;
+    p.position.x = left + w / 2;
+    t.position.x = left + pad;
+    chevX = left + w - pad - cv / 2;
+    chev.position.set(chevX, 0, 0.05);
+  };
+  const t = T(label, { font: F_MED, size, ay: 'middle', z: 0.05, fit: maxText, onSync: place,
+    colorRanges: { 0: COL.mint, [tag.length]: COL.text } });
+  body.add(p, t, chev);
+  place(t);
+  addHit(p, o.owner, () => go(SECTIONS.indexOf('news')), (v) => {
+    p.material.uniforms.uHover.value = v;
+    body.position.z = v * 0.2;
+    chev.position.x = chevX + v * size * 0.4;
+  });
+  return g;
+}
+
 function buildHome(g, m) {
   crystal = makeCrystal();
   g.add(crystal);
@@ -1274,8 +1397,13 @@ function buildHome(g, m) {
     const b2 = Button(EMAIL_LABEL(), { w: 5.4, owner: 'home', onClick: mail });
     b2.position.set(L + 4.5 + 2.7, -3.9, 0);
     g.add(b1, b2);
+    const teaser = Teaser({ size: 0.21, h: 0.62, maxW: 10, owner: 'home' });
+    if (teaser) {
+      teaser.position.set(L, -4.98, 0);
+      g.add(teaser);
+    }
     crystal.position.set(6.0, 0, 0); // clear of the waypoint rail on narrower windows
-    g.userData.bounds = { top: 4.1, bottom: -4.5, cx: -0.6 };
+    g.userData.bounds = { top: 4.1, bottom: teaser ? -5.45 : -4.5, cx: -0.6 };
     return;
   }
   if (m === 'tablet' && SHORT) {
@@ -1301,6 +1429,13 @@ function buildHome(g, m) {
     b2.position.set(L + 3.6 + 0.3 + 2.2, y - 0.45, 0);
     g.add(b1, b2);
     y -= 0.9;
+    const teaser = Teaser({ size: 0.2, h: 0.58, maxW: CW, owner: 'home' });
+    if (teaser) {
+      y -= 0.26;
+      teaser.position.set(L, y - 0.29, 0);
+      g.add(teaser);
+      y -= 0.58;
+    }
     crystal.scale.setScalar(0.55);
     crystal.position.set(4.4, y / 2, -0.5);
     g.userData.bounds = { top: 0, bottom: y, cx: 0 };
@@ -1342,6 +1477,14 @@ function buildHome(g, m) {
   b2.position.set(0, y - bh / 2, 0);
   y -= bh;
   column.push(b1, b2);
+  const th = tab ? 0.74 : 0.7;
+  const teaser = Teaser({ size: tab ? 0.25 : 0.23, h: th, maxW: CW, center: true, owner: 'home' });
+  if (teaser) {
+    y -= 0.3;
+    teaser.position.set(0, y - th / 2, 0);
+    y -= th;
+    column.push(teaser);
+  }
   const room = (innerHeight - HUD_TOP - HUD_BOTTOM) / S + y - 0.3;
   const cs = clamp(room / 6.6, 0.26, tab ? 0.62 : 0.46);
   crystal.scale.setScalar(cs);
@@ -1362,15 +1505,25 @@ function buildCardsSection(g, name, num, icns, m) {
   if (m === 'desktop') {
     g.add(T(`${num} / ${label.toUpperCase()}`, { font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, x: -10.2, y: 4.9 }));
     g.add(T(label, { font: F_DISPLAY, size: 1.3, x: -10.2, y: 4.5, glow: COL.cyan, glowA: 0.3 }));
-    const h = Math.max(4.4, ...list.map((c) => cardHeight(c, M.cardW, s)));
-    list.forEach((c, i) => {
-      const holder = new THREE.Group();
-      holder.position.set((i - 1) * (M.cardW + M.gap), -0.8, 0);
-      holder.rotation.y = (1 - i) * 0.08;
-      holder.add(Card({ ...c, owner: name, w: M.cardW, h, s }));
-      g.add(holder);
-    });
-    g.userData.bounds = { top: 5.2, bottom: -0.8 - h / 2, cx: 0 };
+    // Two columns of wide cards, so four of them fit on one screen. A last odd one is centred.
+    const w = (20.4 - M.gap) / 2;
+    const h = Math.max(...list.map((c) => wideCardMetrics(c, w, s).h));
+    const step = w + M.gap;
+    let y = 2.75;
+    for (let r = 0; r < list.length; r += 2) {
+      const row = list.slice(r, r + 2);
+      const x0 = -((row.length - 1) * step) / 2;
+      row.forEach((c, k) => {
+        const holder = new THREE.Group();
+        const cx = x0 + k * step;
+        holder.position.set(cx, y - h / 2, 0);
+        holder.rotation.y = -(cx / step) * 0.08; // curved gently around the viewer
+        holder.add(WideCard({ ...c, owner: name, w, h, s }));
+        g.add(holder);
+      });
+      y -= h + M.gap;
+    }
+    g.userData.bounds = { top: 5.2, bottom: y + M.gap, cx: 0 };
     return;
   }
   const L = -M.W / 2;
@@ -1662,8 +1815,8 @@ function buildContact(g, m) {
 const BUILDERS = {
   home: buildHome,
   work: buildWork,
-  services: (g, m) => buildCardsSection(g, 'services', secNum('services'), SERVICE_ICONS, m),
   news: buildNews,
+  services: (g, m) => buildCardsSection(g, 'services', secNum('services'), SERVICE_ICONS, m),
   contact: buildContact,
 };
 

@@ -7,8 +7,8 @@
   "nav": {
     "home": "Accueil",
     "work": "Projets",
-    "services": "Services",
     "news": "Nouvelles",
+    "services": "Services",
     "contact": "Contact",
     "next": "Suite",
     "more": "La suite plus bas",
@@ -78,25 +78,9 @@
       }
     }
   },
-  "services": {
-    "title": "Services",
-    "items": [
-      {
-        "title": "Applis mobiles et web",
-        "body": "De l'idée à la publication : conception, développement et lancement sur Android, iOS et le Web."
-      },
-      {
-        "title": "Jeux et 3D",
-        "body": "Des expériences ludiques, des prototypes et de la 3D en temps réel pour le Web et le mobile."
-      },
-      {
-        "title": "Logiciels sur mesure",
-        "body": "Des outils et des intégrations fiables, conçus autour du fonctionnement réel de votre entreprise."
-      }
-    ]
-  },
   "news": {
     "title": "Nouvelles",
+    "new": "Nouveau",
     "items": {
       "rainbowDreamObbyBeta": {
         "title": "Rainbow Dream Obby arrive en bêta",
@@ -117,6 +101,27 @@
         "alt": "Illustration de Riot City : un partisan masqué lève une bombe de peinture dans une rue, la nuit, face à une rangée de boucliers antiémeute."
       }
     }
+  },
+  "services": {
+    "title": "Services",
+    "items": [
+      {
+        "title": "Applis mobiles et web",
+        "body": "De l'idée à la publication : conception, développement et lancement sur Android, iOS et le Web."
+      },
+      {
+        "title": "Jeux et 3D",
+        "body": "Des expériences ludiques, des prototypes et de la 3D en temps réel pour le Web et le mobile."
+      },
+      {
+        "title": "Logiciels sur mesure",
+        "body": "Des outils et des intégrations fiables, conçus autour du fonctionnement réel de votre entreprise."
+      },
+      {
+        "title": "Services-conseils",
+        "body": "Des conseils techniques pour votre projet ou votre équipe : architecture, choix technologiques, revues de code et plans réalistes."
+      }
+    ]
   },
   "contact": {
     "label": "Contact",

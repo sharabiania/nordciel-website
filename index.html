@@ -42,8 +42,8 @@
       <a class="brand" href="#top" data-go="0"><span class="brand-mark">✦</span> Nordciel</a>
       <nav aria-label="Main">
         <a href="#work" data-go="1" data-i18n="nav.work">Work</a>
-        <a href="#services" data-go="2" data-i18n="nav.services">Services</a>
-        <a href="#news" data-go="3" data-i18n="nav.news">News</a>
+        <a href="#news" data-go="2" data-i18n="nav.news">News</a>
+        <a href="#services" data-go="3" data-i18n="nav.services">Services</a>
         <a href="#contact" data-go="4" data-i18n="nav.contact">Contact</a>
         <a href="?lang=fr" data-lang-switch>FR</a>
       </nav>
@@ -60,6 +60,8 @@
           <a class="btn primary" href="#work" data-go="1" data-i18n="home.ctaWork">See our work</a>
           <a class="btn ghost" data-email>info [at] nordciel [dot] com</a>
         </div>
+        <!-- The newest item in news.js; keep in sync when adding news. -->
+        <p class="teaser"><a href="#news" data-go="2"><span class="teaser-tag" data-i18n="nav.news">News</span> <span data-i18n="news.items.rainbowDreamObbyBeta.title">Rainbow Dream Obby opens in beta</span> <span aria-hidden="true">&rsaquo;</span></a></p>
       </section>
 
       <section id="work" class="section">
@@ -116,15 +118,6 @@
         </div>
       </section>
 
-      <section id="services" class="section">
-        <h2 data-i18n="services.title">Services</h2>
-        <div class="cards">
-          <article class="card"><h3 data-i18n="services.items.0.title">Mobile &amp; web apps</h3><p data-i18n="services.items.0.body">From idea to store listing: design, development and launch on Android, iOS and the web.</p></article>
-          <article class="card"><h3 data-i18n="services.items.1.title">Games &amp; 3D</h3><p data-i18n="services.items.1.body">Playful experiences, prototypes and real-time 3D for the web and mobile.</p></article>
-          <article class="card"><h3 data-i18n="services.items.2.title">Custom software</h3><p data-i18n="services.items.2.body">Reliable tools and integrations built around how your business actually works.</p></article>
-        </div>
-      </section>
-
       <section id="news" class="section">
         <h2 data-i18n="news.title">News</h2>
         <!-- One article per item in news.js, newest first; keep in sync when adding news. -->
@@ -155,6 +148,16 @@
               <a class="link" href="https://www.roblox.com/games/93571531588378" target="_blank" rel="noopener" data-i18n="work.links.playRoblox">Play on Roblox</a>
             </div>
           </article>
+        </div>
+      </section>
+
+      <section id="services" class="section">
+        <h2 data-i18n="services.title">Services</h2>
+        <div class="cards">
+          <article class="card"><h3 data-i18n="services.items.0.title">Mobile &amp; web apps</h3><p data-i18n="services.items.0.body">From idea to store listing: design, development and launch on Android, iOS and the web.</p></article>
+          <article class="card"><h3 data-i18n="services.items.1.title">Games &amp; 3D</h3><p data-i18n="services.items.1.body">Playful experiences, prototypes and real-time 3D for the web and mobile.</p></article>
+          <article class="card"><h3 data-i18n="services.items.2.title">Custom software</h3><p data-i18n="services.items.2.body">Reliable tools and integrations built around how your business actually works.</p></article>
+          <article class="card"><h3 data-i18n="services.items.3.title">Consulting</h3><p data-i18n="services.items.3.body">Technical advice for your project or your team: architecture, technology choices, code reviews and realistic plans.</p></article>
         </div>
       </section>
 

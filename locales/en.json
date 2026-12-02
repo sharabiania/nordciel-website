@@ -7,8 +7,8 @@
   "nav": {
     "home": "Home",
     "work": "Work",
-    "services": "Services",
     "news": "News",
+    "services": "Services",
     "contact": "Contact",
     "next": "Next",
     "more": "More below",
@@ -78,25 +78,9 @@
       }
     }
   },
-  "services": {
-    "title": "Services",
-    "items": [
-      {
-        "title": "Mobile & web apps",
-        "body": "From idea to store listing: design, development and launch on Android, iOS and the web."
-      },
-      {
-        "title": "Games & 3D",
-        "body": "Playful experiences, prototypes and real-time 3D for the web and mobile."
-      },
-      {
-        "title": "Custom software",
-        "body": "Reliable tools and integrations built around how your business actually works."
-      }
-    ]
-  },
   "news": {
     "title": "News",
+    "new": "New",
     "items": {
       "rainbowDreamObbyBeta": {
         "title": "Rainbow Dream Obby opens in beta",
@@ -117,6 +101,27 @@
         "alt": "Riot City key art: a masked partisan raises a spray can on a night street, facing a line of riot shields."
       }
     }
+  },
+  "services": {
+    "title": "Services",
+    "items": [
+      {
+        "title": "Mobile & web apps",
+        "body": "From idea to store listing: design, development and launch on Android, iOS and the web."
+      },
+      {
+        "title": "Games & 3D",
+        "body": "Playful experiences, prototypes and real-time 3D for the web and mobile."
+      },
+      {
+        "title": "Custom software",
+        "body": "Reliable tools and integrations built around how your business actually works."
+      },
+      {
+        "title": "Consulting",
+        "body": "Technical advice for your project or your team: architecture, technology choices, code reviews and realistic plans."
+      }
+    ]
   },
   "contact": {
     "label": "Contact",

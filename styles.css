@@ -167,6 +167,10 @@ body:not(.boot) #loader { opacity: 0; visibility: hidden; pointer-events: none; 
 .card .link { font-size: 0.9rem; }
 
 /* ---------- News (HTML fallback) ---------- */
+.teaser { margin-top: 28px; font-size: 0.95rem; }
+.teaser a { color: var(--text); text-decoration: none; }
+.teaser a:hover { color: var(--aurora-1); }
+.teaser-tag { color: var(--aurora-1); font-size: 0.75rem; letter-spacing: 0.25em; text-transform: uppercase; margin-right: 8px; }
 .news-list { display: grid; gap: 20px; }
 .news-item { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 28px; align-items: start; }
 .news-item img { display: block; width: 100%; height: auto; border-radius: 12px; }

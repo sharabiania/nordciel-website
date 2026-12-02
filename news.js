@@ -4,6 +4,8 @@
 // in news/, then add its words under news.items.<id> in every
 // locales/<lang>.json (title, body: a list of paragraphs, alt: what the picture
 // shows) and a matching <article> in the index.html fallback.
+// The first item is also the teaser on the home screen (in index.html's hero,
+// change the teaser line to the new item's title key).
 //
 //   id     key under news.items in the locale files
 //   date   the day it was published, as YYYY-MM-DD (shown in the visitor's language)

@@ -45,7 +45,8 @@ All in `main.js`:
   and miniatures sit on layers above the glass.
 - **Card miniatures** are small low-poly models (`mini` / `MINIS`), one per project and service, each with a
   short loop that shows what the thing does: blocks of a city turning one by one, a hopper crossing an obby,
-  a truck on the road, coins stacking, piano keys playing, words flashing over a book. Hovering a card speeds
+  a truck on the road, coins stacking, piano keys playing, words flashing over a book, a compass needle settling
+  on north. Hovering a card speeds
   its miniature up. To add one, add an entry to `MINIS` and use its name as `icon` in `projects.js`.
 - **Camera**: orbit parallax around the content centre, pitch with scroll speed, gentle idle drift.
 - **Loading bar**: fills as the scene's text becomes ready, rather than looping.
@@ -77,10 +78,21 @@ News items are listed, newest first, in `news.js`. Each is a card as wide as the
 2. Add an entry at the top of `news.js` (`id`, `date`, `image`, and optionally `url` plus `link`).
 3. Add `news.items.<id>` (`title`, `body` as a list of paragraphs, `alt` for the picture) to every
    `locales/<lang>.json`. A new `link` label goes under `work.links`.
-4. Add a matching `<article>` to the News section in `index.html` (the no-WebGL fallback).
+4. Add a matching `<article>` to the News section in `index.html` (the no-WebGL fallback), and put the new
+   item's title key in the teaser line of its hero.
 
 The section scrolls when the items are taller than the screen. On wide screens the picture sits beside the
 words; on phones and upright tablets it sits above them (`NewsCard`, `buildNews` in `main.js`).
+
+**Home teaser:** the newest item shows as a small pill under the buttons on the home screen (`Teaser`), which
+flies to the News section. It is labelled *New* for 60 days after the item's date (`NEW_FOR_DAYS`), then *News*.
+
+## Services section
+
+The services are the list `services.items` in the locale files (`title`, `body`), in the same order in every
+language. To add one: add it to each `locales/<lang>.json`, add its miniature's name to `SERVICE_ICONS` in
+`main.js` (same position in the list), and add an `<article>` to the Services section in `index.html`.
+On wide screens the services are two columns of wide cards (`WideCard`), so four fit on one screen.
 
 To add a whole section, add its name to `SECTIONS`, a pose to `POSES` and a builder to `BUILDERS` in `main.js`,
 `nav.<name>` to the locales, and a link and a `<section>` to `index.html`. The menu, the waypoint rail, the number
