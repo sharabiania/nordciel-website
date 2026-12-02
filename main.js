@@ -1066,7 +1066,7 @@ function scaleFor(m) {
   if (m === 'tablet') {
     const byWidth = (innerWidth - 80) / MODES.tablet.W;
     // Landscape phones: also fit the home screen's height so it shows in full.
-    const byHeight = innerHeight < 500 ? (innerHeight - 92) / 6.75 : Infinity;
+    const byHeight = innerHeight < 500 ? (innerHeight - 92) / 7.1 : Infinity;
     return clamp(Math.min(byWidth, byHeight), 38, 75);
   }
   return clamp((innerWidth - 36) / MODES.phone.W, 38, 72);
@@ -1186,6 +1186,15 @@ const cardList = (key, icns) => tr(`${key}.items`).map((item, i) => ({
   icon: icns[i],
 }));
 
+/**
+ * How to say the name, as a dictionary would print it, in small type under the
+ * title. The phonetic letters are not in the site's fonts (which only carry
+ * basic Latin), so the text renderer fetches a fallback font for them.
+ */
+function Phonetic(o) {
+  return T(tr('home.phonetic'), { color: COL.muted, ls: 0.06, ...o });
+}
+
 function buildHome(g, m) {
   crystal = makeCrystal();
   g.add(crystal);
@@ -1193,16 +1202,17 @@ function buildHome(g, m) {
     const L = -10.5;
     g.add(T(up('home.eyebrow'), { font: F_MED, size: 0.26, color: COL.mint, ls: 0.3, x: L, y: 3.7 }));
     g.add(T('NORDCIEL', { font: F_DISPLAY, size: 2.7, ls: 0.02, x: L, y: 3.3, glow: COL.cyan, glowA: 0.35 }));
-    g.add(T(tr('home.tagline'), { font: F_MED, size: 0.62, color: COL.mint, x: L, y: 0.3, glow: COL.mint, glowA: 0.25, fit: 13.2 }));
-    g.add(T(tr('home.motto'), { font: F_MED, size: 0.38, x: L, y: -0.72, fit: 9 }));
-    g.add(T(tr('home.lead'), { size: 0.3, color: COL.muted, lh: 1.55, maxWidth: 9, x: L, y: -1.38 }));
+    g.add(Phonetic({ size: 0.27, x: L + 0.12, y: 0.22 }));
+    g.add(T(tr('home.tagline'), { font: F_MED, size: 0.62, color: COL.mint, x: L, y: -0.4, glow: COL.mint, glowA: 0.25, fit: 13.2 }));
+    g.add(T(tr('home.motto'), { font: F_MED, size: 0.38, x: L, y: -1.42, fit: 9 }));
+    g.add(T(tr('home.lead'), { size: 0.3, color: COL.muted, lh: 1.55, maxWidth: 9, x: L, y: -2.08 }));
     const b1 = Button(up('home.ctaWork'), { w: 4.2, owner: 'home', primary: true, onClick: () => go(1) });
-    b1.position.set(L + 2.1, -3.2, 0);
+    b1.position.set(L + 2.1, -3.9, 0);
     const b2 = Button(EMAIL_LABEL(), { w: 5.4, owner: 'home', onClick: mail });
-    b2.position.set(L + 4.5 + 2.7, -3.2, 0);
+    b2.position.set(L + 4.5 + 2.7, -3.9, 0);
     g.add(b1, b2);
-    crystal.position.set(6.0, 0.3, 0); // clear of the waypoint rail on narrower windows
-    g.userData.bounds = { top: 4.1, bottom: -3.8, cx: -0.6 };
+    crystal.position.set(6.0, 0, 0); // clear of the waypoint rail on narrower windows
+    g.userData.bounds = { top: 4.1, bottom: -4.5, cx: -0.6 };
     return;
   }
   if (m === 'tablet' && SHORT) {
@@ -1213,7 +1223,9 @@ function buildHome(g, m) {
     g.add(T(up('home.eyebrow'), { font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, x: L, y, fit: CW }));
     y -= 0.24 + 0.25;
     g.add(T('NORDCIEL', { font: F_DISPLAY, size: 1.5, x: L, y, glow: COL.cyan, glowA: 0.35, fit: CW }));
-    y -= 1.5 * 1.05 + 0.2;
+    y -= 1.5 * 1.05;
+    g.add(Phonetic({ size: 0.22, x: L + 0.06, y, fit: CW }));
+    y -= 0.22 + 0.22;
     g.add(T(tr('home.tagline'), { font: F_MED, size: 0.46, color: COL.mint, maxWidth: CW, lh: 1.2, x: L, y }));
     y -= estLines(tr('home.tagline'), 0.46, CW, 0.56) * 0.46 * 1.2 + 0.25;
     g.add(T(tr('home.motto'), { font: F_MED, size: 0.33, x: L, y, fit: CW }));
@@ -1244,7 +1256,10 @@ function buildHome(g, m) {
   y -= eb + 0.32;
   const ts = tab ? 1.9 : 1.35;
   column.push(T('NORDCIEL', { ...c, font: F_DISPLAY, size: ts, y, glow: COL.cyan, glowA: 0.35, fit: CW }));
-  y -= ts * 1.05 + 0.3;
+  y -= ts * 1.05 + 0.05;
+  const ps = tab ? 0.3 : 0.27;
+  column.push(Phonetic({ ...c, size: ps, y, fit: CW }));
+  y -= ps + 0.35;
   const tg = tab ? 0.6 : 0.5;
   column.push(T(tr('home.tagline'), { ...c, font: F_MED, size: tg, color: COL.mint, maxWidth: CW, lh: 1.2, y }));
   y -= estLines(tr('home.tagline'), tg, CW, 0.56) * tg * 1.2 + 0.35;
