@@ -993,6 +993,7 @@ function addHit(mesh, owner, onClick, apply, enabled) {
 const mail = openMail;
 const openUrl = (url) => () => window.open(url, '_blank', 'noopener');
 const goPrivacy = () => { location.href = `privacy.html${location.search}`; };
+const goCareers = () => { location.href = `careers.html${location.search}`; };
 const EMAIL_LABEL = () => email().toUpperCase();
 
 // Buttons are an outer group (positioned by layouts, animated by the section
@@ -1779,9 +1780,11 @@ function buildContact(g, m) {
     b.position.set(0, -1.4, 0);
     const socials = SocialRow('contact', 0.85, 0.36, 0.35);
     socials.position.set(0, -2.85, 0);
-    const p = Button(up('footer.privacy'), { w: 5.2, h: 0.7, size: 0.16, owner: 'contact', onClick: goPrivacy });
-    p.position.set(0, -3.85, 0);
-    g.add(b, socials, p);
+    const cr = Button(up('footer.careers'), { w: 4.6, h: 0.7, size: 0.16, owner: 'contact', onClick: goCareers });
+    cr.position.set(-2.45, -3.85, 0);
+    const p = Button(up('footer.privacy'), { w: 4.6, h: 0.7, size: 0.16, owner: 'contact', onClick: goPrivacy });
+    p.position.set(2.45, -3.85, 0);
+    g.add(b, socials, cr, p);
     g.userData.bounds = { top: 3.5, bottom: -4.25, cx: 0 };
     return;
   }
@@ -1805,10 +1808,15 @@ function buildContact(g, m) {
   const socials = SocialRow('contact', sd, 0.42, 0.4);
   socials.position.set(0, y - sd / 2, 0);
   y -= sd + 0.35;
-  const pB = Button(up('footer.privacy'), { w: tab ? 8 : CW, h: sh, size: 0.2, owner: 'contact', onClick: goPrivacy });
-  pB.position.set(0, y - sh / 2, 0);
+  // Careers and privacy: side by side on tablets, stacked on phones.
+  const lw = tab ? (CW - 0.3) / 2 : CW;
+  const cB = Button(up('footer.careers'), { w: lw, h: sh, size: 0.2, owner: 'contact', onClick: goCareers });
+  const pB = Button(up('footer.privacy'), { w: lw, h: sh, size: 0.2, owner: 'contact', onClick: goPrivacy });
+  cB.position.set(tab ? -(lw + 0.3) / 2 : 0, y - sh / 2, 0);
+  if (!tab) y -= sh + 0.25;
+  pB.position.set(tab ? (lw + 0.3) / 2 : 0, y - sh / 2, 0);
   y -= sh;
-  g.add(b, socials, pB);
+  g.add(b, socials, cB, pB);
   g.userData.bounds = { top: 0, bottom: y, cx: 0 };
 }
 
@@ -2031,7 +2039,7 @@ function buildHud(m) {
       E.burgerBars.forEach((bar) => bar.material.color.set(v > 0.5 ? COL.mint : COL.text));
     });
     E.menuPanel = null; // sized in layoutHud
-    // Extra row in the open menu: social icons + privacy
+    // Extra rows in the open menu: social icons + careers, then privacy
     E.mSocials = SOCIALS.map((s) => {
       const icon = socialIcon(s.id, 16, COL.text, true);
       const hit = HitPlane();
@@ -2042,7 +2050,10 @@ function buildHud(m) {
     E.mPrivacy = T(up('footer.privacy'), { font: F_MED, size: 11, ls: 0.15, ax: 'right', ay: 'middle', hud: true, color: COL.muted, onSync: relayout });
     E.mPrivacyHit = HitPlane();
     addHit(E.mPrivacyHit, 'hud', goPrivacy, (v) => { E.mPrivacy.color = v > 0.5 ? COL.mint : COL.muted; }, () => menuOpen);
-    hud.add(E.mPrivacy, E.mPrivacyHit, E.burger, E.toggleHit);
+    E.mCareers = T(up('footer.careers'), { font: F_MED, size: 11, ls: 0.15, ax: 'right', ay: 'middle', hud: true, color: COL.muted, onSync: relayout });
+    E.mCareersHit = HitPlane();
+    addHit(E.mCareersHit, 'hud', goCareers, (v) => { E.mCareers.color = v > 0.5 ? COL.mint : COL.muted; }, () => menuOpen);
+    hud.add(E.mPrivacy, E.mPrivacyHit, E.mCareers, E.mCareersHit, E.burger, E.toggleHit);
   } else {
     // Waypoint rail: a node per section (click to fly there) and a marker that
     // travels along it with the camera. The name of the section you are in, or
@@ -2090,11 +2101,16 @@ function buildHud(m) {
     E.privacy = T(up('footer.privacy'), { font: F_MED, size: Z.foot, ls: 0.15, ax: 'right', ay: 'middle', hud: true, color: COL.muted, onSync: relayout });
     E.privacyHit = HitPlane();
     addHit(E.privacyHit, 'hud', goPrivacy, (v) => { E.privacy.color = v > 0.5 ? COL.mint : COL.muted; });
-    hud.add(E.privacy, E.privacyHit);
+    E.careers = T(up('footer.careers'), { font: F_MED, size: Z.foot, ls: 0.15, ax: 'right', ay: 'middle', hud: true, color: COL.muted, onSync: relayout });
+    E.careersHit = HitPlane();
+    addHit(E.careersHit, 'hud', goCareers, (v) => { E.careers.color = v > 0.5 ? COL.mint : COL.muted; }, () => E.careersOn);
+    hud.add(E.privacy, E.privacyHit, E.careers, E.careersHit);
   }
   // Bottom prompt: says what comes next (more of this section, the next section,
   // or back to the start) and does it when clicked or tapped.
   E.nextLabels = { more: up('nav.more'), top: up('nav.top'), next: LABELS.map((l) => `${up('nav.next')} · ${l}`) };
+  // Room the widest prompt needs (the footer's links keep clear of it).
+  E.nextW = Math.max(...[E.nextLabels.more, E.nextLabels.top, ...E.nextLabels.next].map((l) => l.length)) * Z.hint * 0.95 + 40;
   E.next = T(E.nextLabels.next[1], { font: F_MED, size: Z.hint, ls: 0.3, ax: 'center', ay: 'middle', hud: true, color: COL.text });
   E.next.fillOpacity = 0;
   const cv = Z.hint * 0.5;
@@ -2232,13 +2248,17 @@ function layoutHud() {
     E.mPrivacy.position.set(pRight - 26, yp, 0);
     const mpw = textWidth(E.mPrivacy, 160);
     placeHit(E.mPrivacyHit, pRight - 26 - mpw / 2, yp, mpw + 20, 40);
+    // Careers sits above it, at the right of the language and social row.
+    E.mCareers.position.set(pRight - 26, yb, 0);
+    const mcw = textWidth(E.mCareers, 70);
+    placeHit(E.mCareersHit, pRight - 26 - mcw / 2, yb, mcw + 20, 40);
     E.mSocials.forEach(({ icon, hit }, i) => {
       const sx = pl + pillW / 2 + 30 + i * 40;
       icon.position.set(sx, yb, 0);
       placeHit(hit, sx, yb, 40, 44);
       icon.visible = hit.visible = menuOpen;
     });
-    [E.langPill, E.lang, E.langHit, E.mPrivacy, E.mPrivacyHit].forEach((o) => { o.visible = menuOpen; });
+    [E.langPill, E.lang, E.langHit, E.mPrivacy, E.mPrivacyHit, E.mCareers, E.mCareersHit].forEach((o) => { o.visible = menuOpen; });
   }
 
   E.dim.scale.set(hw, hh, 1);
@@ -2260,6 +2280,19 @@ function layoutHud() {
     E.privacy.position.set(x, bottom, 0);
     placeHit(E.privacyHit, x - pw / 2, bottom, pw + 16, 36);
     x -= pw + 28;
+    // Careers, where the line has room for it beside what else is on it: the
+    // prompt in the middle, or the copyright when the prompt has its own line.
+    // (It is also in the Contact section and, on narrow screens, in the menu.)
+    const cw = textWidth(E.careers, 70);
+    const blockLeft = x - cw - 28 - E.socials.length * (isz + 18);
+    const keepClear = !E.compact || SHORT ? E.nextW / 2 : left + textWidth(E.copy, 190) + 24;
+    E.careersOn = blockLeft > keepClear;
+    E.careers.visible = E.careersHit.visible = E.careersOn;
+    if (E.careersOn) {
+      E.careers.position.set(x, bottom, 0);
+      placeHit(E.careersHit, x - cw / 2, bottom, cw + 16, 36);
+      x -= cw + 28;
+    }
   }
   // Social icons, right to left, in reverse so they read in SOCIALS order.
   [...E.socials].reverse().forEach(({ icon, hit }) => {

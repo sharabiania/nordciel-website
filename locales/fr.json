@@ -126,32 +126,92 @@
   "contact": {
     "label": "Contact",
     "title": "Construisons quelque chose.",
-    "lead": "Un projet, une question ou un commentaire sur l'une de nos applications ?"
+    "lead": "Un projet, une question ou un commentaire sur l'une de nos applications ?",
+    "emailUs": "Écrivez-nous",
+    "showEmail": "Afficher notre adresse courriel"
   },
   "footer": {
     "copyright": "© {year} Nordciel Inc.",
     "copyrightShort": "© {year} Nordciel Inc.",
+    "careers": "Carrières",
     "privacy": "Politique de confidentialité"
+  },
+  "careers": {
+    "metaTitle": "Carrières — Nordciel",
+    "metaDescription": "Postes à pourvoir chez Nordciel, un studio canadien qui crée des applications et des jeux. Postes en télétravail : testeur ou testeuse de jeux et spécialiste du marketing.",
+    "eyebrow": "Postes à pourvoir",
+    "title": "Carrières",
+    "lead": "Nous sommes un petit studio canadien qui crée des applications et des jeux, et nous cherchons des personnes pour nous aider à les améliorer et à les faire découvrir à plus de monde. Les deux postes sont en télétravail.",
+    "remote": "Télétravail",
+    "doTitle": "Ce que vous ferez",
+    "needTitle": "Ce que nous recherchons",
+    "apply": "Postuler",
+    "howTitle": "Comment postuler",
+    "how": "Appuyez sur Postuler sous le poste qui vous intéresse : un courriel à notre intention s'ouvre, avec l'objet déjà rempli. Parlez-nous un peu de vous, et joignez ou indiquez par un lien ce qui montre le mieux votre travail : un CV, un portfolio ou des exemples de ce que vous avez testé ou fait connaître.",
+    "noMailApp": "Rien ne s'ouvre quand vous appuyez sur Postuler ?",
+    "privacyNote": "Nous utilisons ce que vous nous envoyez uniquement pour étudier votre candidature.",
+    "jobs": {
+      "gameTester": {
+        "title": "Testeur ou testeuse de jeux",
+        "team": "Jeux",
+        "summary": "Jouez à nos jeux avant tout le monde, dites-nous franchement ce que vous en pensez, et trouvez les bogues avant nos joueurs.",
+        "does": [
+          "Jouer aux nouvelles versions de nos jeux, dont nos jeux Roblox Riot City et Rainbow Dream Obby, sur les appareils que vous avez : téléphone, tablette ou ordinateur.",
+          "Trouver les bogues et les décrire clairement : ce qui s'est passé, à quel endroit, et comment le reproduire.",
+          "Nous dire ce qui est amusant, ce qui prête à confusion et ce qui est frustrant, et proposer des améliorations.",
+          "Vérifier que les corrections fonctionnent et qu'elles n'ont rien brisé d'autre."
+        ],
+        "needs": [
+          "Vous jouez beaucoup et vous remarquez les détails : le rythme, la difficulté, les commandes, ce qui rend un niveau équitable.",
+          "Vous écrivez clairement, pour qu'un développeur puisse suivre vos notes et reproduire un bogue.",
+          "Vous faites preuve de patience et de méthode : vous rejouerez dix fois la même étape pour cerner un problème.",
+          "De l'expérience avec Roblox ou en test de jeux est un atout, pas une exigence."
+        ],
+        "mailSubject": "Candidature : testeur ou testeuse de jeux",
+        "mailBody": "Bonjour Nordciel,\n\nJ'aimerais poser ma candidature au poste de testeur ou testeuse de jeux.\n\nQuelques mots sur moi : \n\nLes jeux auxquels je joue, et sur quels appareils : \n\nMon CV ou des exemples de mon travail sont joints ou indiqués ci-dessous.\n"
+      },
+      "marketing": {
+        "title": "Spécialiste du marketing",
+        "team": "Applications et jeux",
+        "summary": "Aidez nos applications et nos jeux à rejoindre un large public : conseillez-nous sur les priorités, puis faites le travail qui les fait connaître.",
+        "does": [
+          "Bâtir un plan de marketing pour chaque application et chaque jeu : à qui il s'adresse, où se trouvent ces personnes et comment les rejoindre.",
+          "Le mettre en œuvre : fiches des boutiques, réseaux sociaux, communautés, créateurs de contenu et campagnes de lancement.",
+          "Nous conseiller pendant qu'un projet se construit sur ce qui l'aidera à se faire remarquer.",
+          "Mesurer ce qui fonctionne, nous le dire simplement, et ajuster."
+        ],
+        "needs": [
+          "Vous avez déjà fait le marketing d'applications ou de jeux, et vous pouvez montrer ce que vous avez fait et ce que cela a donné.",
+          "Vous savez comment les gens découvrent les applications et les jeux : dans les boutiques d'applications, sur Roblox, sur les réseaux sociaux et dans les communautés.",
+          "Vous êtes aussi à l'aise pour conseiller que pour exécuter : vous pouvez fixer une orientation et la réaliser vous-même.",
+          "Vous écrivez bien et vous savez expliquer vos résultats en mots simples."
+        ],
+        "mailSubject": "Candidature : spécialiste du marketing",
+        "mailBody": "Bonjour Nordciel,\n\nJ'aimerais poser ma candidature au poste de spécialiste du marketing.\n\nQuelques mots sur moi : \n\nLes applications ou les jeux dont j'ai fait le marketing, et ce que cela a donné : \n\nMon CV ou des exemples de mon travail sont joints ou indiqués ci-dessous.\n"
+      }
+    }
   },
   "privacy": {
     "metaTitle": "Politique de confidentialité — Nordciel",
     "title": "Politique de confidentialité",
-    "updated": "Dernière mise à jour : 16 novembre 2026",
+    "updated": "Dernière mise à jour : 2 décembre 2026",
     "home": "Accueil",
     "whoTitle": "Qui sommes-nous",
-    "who": "Nordciel Inc. (« nous ») est un studio logiciel établi en Ontario, au Canada, qui publie des applications et des jeux, dont Pianotes. Vous pouvez nous joindre à {email}.",
+    "who": "Nordciel Inc. (« nous ») est un studio logiciel établi en Ontario, au Canada, qui publie des applications et des jeux, dont Pianotes.",
+    "reach": "Vous pouvez nous joindre par courriel :",
     "collectTitle": "Renseignements recueillis",
     "collect": "Nos applications sont conçues pour recueillir le moins de renseignements possible. Sauf indication contraire dans la fiche de l'application :",
     "collect1": "Aucun compte n'est requis et nous ne recueillons ni votre nom, ni votre courriel, ni vos contacts.",
     "collect2": "Les paramètres et la progression sont enregistrés sur votre appareil.",
     "collect3": "Les boutiques d'applications (Google Play, App Store d'Apple, Roblox) peuvent recueillir des données de diagnostic et d'achat selon leurs propres politiques de confidentialité.",
     "collect4": "Si vous nous écrivez, par exemple pour demander l'accès à une bêta, nous recevons votre adresse courriel et le contenu de votre message, comme votre nom d'utilisateur Roblox. Nous les utilisons uniquement pour vous répondre et gérer la bêta, et nous les supprimons sur demande.",
+    "collect5": "Si vous posez votre candidature à un poste, nous recevons votre adresse courriel et ce que vous nous envoyez, comme votre CV. Nous les utilisons uniquement pour étudier votre candidature, et nous les supprimons sur demande.",
     "thirdTitle": "Services tiers",
     "third": "Lorsqu'une application utilise des services tiers (par exemple d'analyse, de rapports de plantage ou de publicité), ces services sont indiqués dans la section « Sécurité des données » de la fiche de l'application et sont régis par leurs propres politiques de confidentialité.",
     "childrenTitle": "Enfants",
     "children": "Nous ne recueillons pas sciemment de renseignements personnels auprès d'enfants. Si vous croyez qu'un enfant nous a fourni des renseignements personnels, communiquez avec nous et nous les supprimerons.",
     "rightsTitle": "Vos droits",
-    "rights": "En vertu de la loi canadienne sur la protection des renseignements personnels (LPRPDE), vous pouvez demander quels renseignements personnels nous détenons à votre sujet et demander leur correction ou leur suppression en écrivant à {email}.",
+    "rights": "En vertu de la loi canadienne sur la protection des renseignements personnels (LPRPDE), vous pouvez demander quels renseignements personnels nous détenons à votre sujet et demander leur correction ou leur suppression en nous écrivant à l'adresse ci-dessus.",
     "changesTitle": "Modifications",
     "changes": "Nous pouvons mettre à jour cette politique. La version la plus récente sera toujours disponible sur cette page."
   }

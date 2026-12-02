@@ -98,6 +98,19 @@ To add a whole section, add its name to `SECTIONS`, a pose to `POSES` and a buil
 `nav.<name>` to the locales, and a link and a `<section>` to `index.html`. The menu, the waypoint rail, the number
 keys and the section numbers follow from `SECTIONS`.
 
+## Careers page
+
+Open roles are on their own page, `careers.html`, a plain page like `privacy.html`. It is not a section of the
+3D site and not in the top menu: it is linked as *Careers* wherever *Privacy policy* is (the footer, the
+drop-down menu on phones and tablets, the Contact section, and the footers of the plain pages). In the 3D
+footer the link shows only where the line has room for it (`E.careersOn` in `layoutHud`).
+
+Each role is an `<article class="job">` in `careers.html`, with its words under `careers.jobs.<id>` in every
+`locales/<lang>.json` (`title`, `team`, `summary`, the lists `does` and `needs`, and `mailSubject` + `mailBody`
+for the *Apply* button, which opens an email). To add a role, copy an article, give it a new `id` (roles can
+be linked directly, as `careers.html#game-tester`) and add its words to the locales. To close one, delete its
+article and its words; also update `careers.metaDescription` and `careers.lead`, which name the roles.
+
 ## Languages
 
 Text lives in `locales/<lang>.json`. To add a language, copy `en.json`, translate it and add the
@@ -105,5 +118,14 @@ code to `LANGUAGES` in `i18n.js`.
 
 ## Contact details
 
-The email address is assembled at runtime in `contact.js` and never written in plain text,
-to keep it away from spam crawlers. Use `{email}` in locale strings and `data-email` on links.
+The email address is kept away from spam crawlers. It is never written in the HTML, the scripts or the locale
+files (not even as `name [at] domain`, which crawlers know how to read): `contact.js` assembles it from character
+codes when it is needed. And it is not written into a page once the scripts have run, so a crawler that runs
+scripts does not find it either:
+
+- The 3D site draws the address on its canvas, which holds no text to read.
+- `<a data-email>` opens the visitor's mail app when pressed. Give it a label (`data-i18n`), not the address.
+- `<button data-email-reveal>` is replaced by the address when a visitor presses it, for people with no mail app.
+
+Both controls ignore clicks made by a script. Locale strings have no `{email}` placeholder: put a reveal button
+beside the sentence instead. Do not type the address into a page, a locale file or a comment.

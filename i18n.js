@@ -4,7 +4,7 @@
 // Language choice order: ?lang= in the URL > saved preference > browser language > English.
 // English is always loaded as the base, so a key missing in another language falls back to it.
 
-import { email, applyEmailLinks } from './contact.js?v=__BUILD__';
+import { applyEmailLinks } from './contact.js?v=__BUILD__';
 
 // __BUILD__ is replaced with the commit id on deploy (see .github/workflows/deploy.yml),
 // so browsers fetch fresh files after every update instead of using a stale cache.
@@ -53,7 +53,7 @@ export function t(key, params) {
   if (v === undefined) v = lookup(base, key);
   if (v === undefined) return key;
   if (typeof v === 'string') {
-    const all = { email: email(), year: new Date().getFullYear(), ...params };
+    const all = { year: new Date().getFullYear(), ...params };
     v = v.replace(/\{(\w+)\}/g, (m, k) => (k in all ? all[k] : m));
   }
   return v;
