@@ -8,18 +8,24 @@
     "home": "Accueil",
     "work": "Projets",
     "services": "Services",
-    "contact": "Contact"
+    "contact": "Contact",
+    "next": "Suite",
+    "more": "La suite plus bas",
+    "top": "Retour au début",
+    "keys": "Touches 1–4"
   },
   "home": {
     "eyebrow": "Studio logiciel canadien",
     "tagline": "Des logiciels sous le ciel du Nord.",
+    "motto": "Vous demandez, nous construisons.",
     "lead": "Nordciel conçoit des applications, des jeux et des logiciels sur mesure, avec soin.",
-    "ctaWork": "Voir nos projets",
-    "hintScroll": "Défilez pour explorer",
-    "hintSwipe": "Balayez pour explorer"
+    "ctaWork": "Voir nos projets"
   },
   "work": {
     "title": "Projets",
+    "filters": {
+      "all": "Tous"
+    },
     "categories": {
       "games": "Jeux",
       "apps": "Applications"
@@ -41,6 +47,11 @@
         "status": "Bêta",
         "mailSubject": "Demande pour la bêta de Riot City",
         "mailBody": "Bonjour Nordciel,\n\nJ'aimerais participer à la bêta de Riot City comme testeur.\n\nMon nom d'utilisateur Roblox : \n\nSi tu as moins de 13 ans, demande à un parent ou tuteur d'envoyer ce courriel pour toi."
+      },
+      "rainbowDreamObby": {
+        "title": "Rainbow Dream Obby",
+        "body": "Un parcours d'obstacles pastel dans les nuages pour les jeunes joueurs : soixante courtes étapes dans six mondes, des animaux et des traînées scintillantes à collectionner, et une couronne au sommet.",
+        "status": "En développement"
       },
       "movingDay": {
         "title": "Moving Day",

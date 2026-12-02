@@ -346,12 +346,24 @@ scene.add(new THREE.AmbientLight(0x6070ff, 0.6));
 const keyLight = new THREE.PointLight(COL.mint, 40, 40);
 const fillLight = new THREE.PointLight(COL.violet, 30, 40);
 scene.add(keyLight, fillLight);
+// A white light over the viewer's left shoulder, so the card miniatures are
+// shaded the same way wherever the camera is.
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(-3, 5, 6);
+sun.target.position.set(0, 0, -10);
+camera.add(sun, sun.target);
 
 // ---------------------------------------------------------------------------
 // Building blocks
 // ---------------------------------------------------------------------------
 let booted = false;
 let pendingText = 0;
+let totalText = 0;
+// The loading bar fills as the scene's text gets ready (fonts are the slow part).
+const loaderFill = document.querySelector('#loader .loader-bar span');
+function loaderProgress() {
+  if (loaderFill) loaderFill.style.transform = `scaleX(${Math.max(0.04, 1 - (pendingText - 1) / totalText)})`;
+}
 
 function hudTextMaterial() {
   return new THREE.MeshBasicMaterial({ transparent: true, depthTest: false, depthWrite: false });
@@ -395,7 +407,8 @@ function T(str, o = {}) {
   };
   if (!booted) {
     pendingText++;
-    t.sync(() => { done(); if (--pendingText === 0) markReady(); });
+    totalText++;
+    t.sync(() => { done(); loaderProgress(); if (--pendingText === 0) markReady(); });
   } else {
     t.sync(done);
   }
@@ -476,10 +489,11 @@ function HitPlane() { return new THREE.Mesh(new THREE.PlaneGeometry(1, 1), hitMa
 const lineMat = (c) => new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0.95 });
 const edges = (geo, c) => new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineMat(c));
 // ---------------------------------------------------------------------------
-// Card emblems: tiny star systems. A glowing star, planets on orbit lines
-// (seen from slightly above, so the orbits read as ellipses in 3D), and extras
-// per system: binary stars, moons, rings, an asteroid belt, inclined orbits.
-// Authored within a radius of ~0.48; hovering a card speeds the orbits up.
+// Card miniatures: a small low-poly model per project or service, each with a
+// short looping animation that shows what the thing does (a hopper crossing an
+// obby, piano keys playing a tune, gears turning). They stand on a pedestal
+// ring and are authored within about ±0.5 units; hovering a card speeds its
+// miniature up.
 // ---------------------------------------------------------------------------
 const glowTexture = (() => {
   const c = document.createElement('canvas');
@@ -493,174 +507,314 @@ const glowTexture = (() => {
   g.fillRect(0, 0, 64, 64);
   return new THREE.CanvasTexture(c);
 })();
-
-const ball = (r, color) => new THREE.Mesh(new THREE.IcosahedronGeometry(r, 2),
-  new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 1, fog: false }));
-const glow = (size, color, opacity = 0.9) => {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({
-    map: glowTexture, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
-  }));
-  return m;
-};
-function orbitLine(r, color, opacity = 0.45) {
+const glow = (size, color, opacity = 0.9) => new THREE.Mesh(new THREE.PlaneGeometry(size, size), new THREE.MeshBasicMaterial({
+  map: glowTexture, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+}));
+function circle(r, color, opacity = 0.45) {
   const pts = [];
-  for (let k = 0; k < 96; k++) {
-    const a = (k / 96) * Math.PI * 2;
+  for (let k = 0; k < 72; k++) {
+    const a = (k / 72) * Math.PI * 2;
     pts.push(new V3(Math.cos(a) * r, Math.sin(a) * r, 0));
   }
   return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts),
     new THREE.LineBasicMaterial({ color, transparent: true, opacity, fog: false }));
 }
 
+// A few colours beyond the brand palette, for the models that need them.
+const TINT = { pink: 0xff9ecb, sky: 0x8fd3ff, gold: 0xffd166, red: 0xff5d73, paper: 0xe8ecff, slate: 0x3a407c, ink: 0x1a2150 };
+const FLOOR = -0.38; // where a miniature stands, just above its pedestal
+
+// Flat-shaded and slightly self-lit, so models read on the dark glass from any angle.
+const matte = (color, lit = 0.3) => new THREE.MeshStandardMaterial({
+  color, emissive: color, emissiveIntensity: lit, roughness: 0.6, metalness: 0.05, flatShading: true, transparent: true,
+});
+const at = (m, x = 0, y = 0, z = 0) => { m.position.set(x, y, z); return m; };
+const box = (w, h, d, c, x, y, z, lit) => at(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), matte(c, lit)), x, y, z);
+const cyl = (r, h, c, x, y, z, seg = 16, lit) => at(new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), matte(c, lit)), x, y, z);
+const orb = (r, c, x, y, z, lit) => at(new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), matte(c, lit)), x, y, z);
+const outlined = (mesh, c) => { mesh.add(edges(mesh.geometry, c)); return mesh; };
+const tiny = (k) => Math.max(0.001, k); // scale that can reach "gone" without a zero matrix
+
 /**
- * cfg: { glow, stars: [{ r, c, a (binary orbit radius) }], orbits: [{ r, c, size, phase, incl, node,
- *        moon: { r, size, c }, ring: { c }, line }], belt: { r, w, c, n }, tilt }
+ * Wraps a model in its stand. `build(model, tick)` adds meshes to `model` and
+ * registers animation callbacks with tick((time, delta) => ...).
+ * o: { glow, tilt (how far it leans towards the viewer), sway (how far it turns side to side) }
  */
-function starSystem(cfg) {
+function mini(build, o = {}) {
   const root = new THREE.Group();
-  // The halo stays facing the viewer; everything else lives in the tilted orbital plane.
-  root.add(glow(cfg.halo ?? 0.62, cfg.glow ?? COL.mint));
-  const plane = new THREE.Group();
-  plane.rotation.x = cfg.tilt ?? -0.85;
-  root.add(plane);
-  const movers = [];
-
-  (cfg.stars ?? [{ r: 0.075, c: 0xffffff }]).forEach((st, i) => {
-    const holder = new THREE.Group();
-    const m = ball(st.r, st.c);
-    m.position.x = st.a ?? 0;
-    holder.add(m);
-    if (st.a) {
-      holder.add(orbitLine(st.a, st.c, 0.2));
-      holder.rotation.z = i * Math.PI;
-      movers.push({ obj: holder, speed: 1.6 });
-    }
-    plane.add(holder);
-  });
-
-  for (const o of cfg.orbits ?? []) {
-    const orbit = new THREE.Group();
-    orbit.rotation.set(o.incl ?? 0, o.node ?? 0, 0);
-    plane.add(orbit);
-    if (o.line !== false) orbit.add(orbitLine(o.r, o.c));
-    const arm = new THREE.Group();
-    arm.rotation.z = o.phase ?? 0;
-    orbit.add(arm);
-    const planet = new THREE.Group();
-    planet.position.x = o.r;
-    arm.add(planet);
-    planet.add(ball(o.size * 1.25, o.c));
-    planet.add(glow(o.size * 6, o.c, 0.35));
-    if (o.ring) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(o.size * 1.6, o.size * 2.4, 48),
-        new THREE.MeshBasicMaterial({ color: o.ring.c, transparent: true, opacity: 0.75, side: THREE.DoubleSide, fog: false }));
-      ring.rotation.x = 0.5;
-      planet.add(ring);
-    }
-    if (o.moon) {
-      const moonArm = new THREE.Group();
-      planet.add(moonArm);
-      moonArm.add(orbitLine(o.moon.r, o.moon.c, 0.22));
-      const moon = ball(o.moon.size, o.moon.c);
-      moon.position.x = o.moon.r;
-      moonArm.add(moon);
-      movers.push({ obj: moonArm, speed: 3.2 });
-    }
-    // Kepler-ish: inner planets go round faster.
-    movers.push({ obj: arm, speed: 0.55 * Math.pow(0.3 / o.r, 1.5) });
+  const c = o.glow ?? COL.mint;
+  root.add(at(glow(1.7, c, 0.2), 0, 0, -0.3));
+  const model = new THREE.Group();
+  model.rotation.x = o.tilt ?? 0.38;
+  root.add(model);
+  for (const [r, a] of [[0.6, 0.55], [0.5, 0.2]]) {
+    const ring = at(circle(r, c, a), 0, -0.4, 0);
+    ring.rotation.x = Math.PI / 2;
+    model.add(ring);
   }
-
-  if (cfg.belt) {
-    const { r, w, c, n } = cfg.belt;
-    const pos = new Float32Array(n * 3);
-    for (let k = 0; k < n; k++) {
-      const a = Math.random() * Math.PI * 2;
-      const rr = r + (Math.random() - 0.5) * w;
-      pos.set([Math.cos(a) * rr, Math.sin(a) * rr, (Math.random() - 0.5) * 0.02], k * 3);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const belt = new THREE.Points(geo, new THREE.PointsMaterial({ color: c, size: 0.022, transparent: true, opacity: 0.85, fog: false }));
-    plane.add(belt);
-    movers.push({ obj: belt, speed: 0.12 });
-  }
-
-  const seed = Math.random() * 10;
-  root.userData.tick = (dt, t) => {
-    const spin = root.userData.spin ?? 1;
-    for (const m of movers) m.obj.rotation.z += dt * m.speed * spin;
-    // A slow wobble so the system is seen from slowly changing angles.
-    root.rotation.x = Math.sin(t * 0.45 + seed) * 0.07;
-    root.rotation.y = Math.sin(t * 0.32 + seed) * 0.3;
+  const ticks = [];
+  build(model, (fn) => ticks.push(fn));
+  let time = Math.random() * 10;
+  root.userData.spin = 1;
+  root.userData.tick = (dt) => {
+    const d = dt * root.userData.spin;
+    time += d;
+    for (const fn of ticks) fn(time, d);
+    model.rotation.y = Math.sin(time * 0.45) * (o.sway ?? 0.5);
   };
+  root.userData.tick(0);
   return root;
 }
 
-const W_ = 0xffffff;
-const ICONS = {
-  // Work
-  trio: () => starSystem({
-    glow: COL.mint,
-    orbits: [
-      { r: 0.2, c: COL.mint, size: 0.032, phase: 0.4 },
-      { r: 0.32, c: COL.cyan, size: 0.042, phase: 2.6 },
-      { r: 0.45, c: COL.violet, size: 0.038, phase: 4.6 },
-    ],
-  }),
-  binary: () => starSystem({
-    glow: COL.violet, halo: 0.7,
-    stars: [{ r: 0.05, c: 0xd9fff1, a: 0.07 }, { r: 0.04, c: 0xd8d2ff, a: 0.07 }],
-    orbits: [
-      { r: 0.3, c: COL.cyan, size: 0.04, phase: 1.2 },
-      { r: 0.45, c: COL.mint, size: 0.036, phase: 3.8, moon: { r: 0.075, size: 0.014, c: W_ } },
-    ],
-  }),
-  ringed: () => starSystem({
-    glow: COL.cyan,
-    orbits: [
-      { r: 0.24, c: COL.cyan, size: 0.032, phase: 5.2 },
-      { r: 0.43, c: COL.violet, size: 0.05, phase: 2.0, ring: { c: COL.mint } },
-    ],
-  }),
-  giant: () => starSystem({
-    glow: COL.violet,
-    orbits: [
-      { r: 0.19, c: COL.mint, size: 0.028, phase: 2.4 },
-      { r: 0.42, c: COL.cyan, size: 0.056, phase: 0.6, ring: { c: COL.violet }, moon: { r: 0.1, size: 0.015, c: W_ } },
-    ],
-  }),
-  outer: () => starSystem({
-    glow: COL.mint, halo: 0.55,
-    belt: { r: 0.43, w: 0.05, c: COL.cyan, n: 110 },
-    orbits: [
-      { r: 0.16, c: COL.violet, size: 0.028, phase: 4.1 },
-      { r: 0.29, c: COL.mint, size: 0.04, phase: 1.0, incl: 0.4, node: 0.6 },
-    ],
-  }),
-  // Services
-  moons: () => starSystem({
-    glow: COL.mint,
-    orbits: [
-      { r: 0.22, c: COL.violet, size: 0.032, phase: 3.0 },
-      { r: 0.41, c: COL.cyan, size: 0.048, phase: 0.8, moon: { r: 0.09, size: 0.016, c: COL.mint } },
-    ],
-  }),
-  belt: () => starSystem({
-    glow: COL.violet,
-    belt: { r: 0.31, w: 0.06, c: COL.muted, n: 90 },
-    orbits: [
-      { r: 0.18, c: COL.mint, size: 0.03, phase: 1.5 },
-      { r: 0.45, c: COL.violet, size: 0.044, phase: 4.2 },
-    ],
-  }),
-  inclined: () => starSystem({
-    glow: COL.cyan, tilt: -0.65,
-    orbits: [
-      { r: 0.22, c: COL.mint, size: 0.03, phase: 0.2, incl: 0.55, node: 0.3 },
-      { r: 0.34, c: COL.cyan, size: 0.036, phase: 2.2, incl: -0.45, node: -0.5 },
-      { r: 0.45, c: COL.violet, size: 0.04, phase: 4.0, incl: 0.25, node: 1.1 },
-    ],
-  }),
+function mapleLeaf() {
+  const half = [[0, 1], [0.17, 0.68], [0.33, 0.76], [0.27, 0.36], [0.5, 0.56], [0.56, 0.44], [0.8, 0.5], [0.72, 0.24],
+    [0.84, 0.16], [0.42, -0.14], [0.48, -0.3], [0.05, -0.24], [0.05, -0.55]];
+  const s = new THREE.Shape();
+  half.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
+  [...half].reverse().forEach(([x, y]) => s.lineTo(-x, y));
+  return s;
+}
+
+/** Gear outline with one tooth centred on angle 0. All gears share a tooth size, so they mesh. */
+function gearShape(teeth, m = 0.04) {
+  const pitch = (m * teeth) / 2;
+  const tip = pitch + m * 0.55;
+  const root = pitch - m * 0.6;
+  const step = (Math.PI * 2) / teeth;
+  const s = new THREE.Shape();
+  for (let k = 0; k < teeth; k++) {
+    [[-0.5, root], [-0.27, root], [-0.15, tip], [0.15, tip], [0.27, root]].forEach(([f, r], j) => {
+      const a = (k + f) * step;
+      if (k + j === 0) s.moveTo(Math.cos(a) * r, Math.sin(a) * r); else s.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    });
+  }
+  s.closePath();
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, root * 0.38, 0, Math.PI * 2, true);
+  s.holes.push(hole);
+  return s;
+}
+
+const MINIS = {
+  // Riot City: the district is taken back one block at a time.
+  city: () => mini((g, tick) => {
+    g.add(box(1.0, 0.03, 0.64, TINT.ink, 0, FLOOR, 0));
+    const towers = [[-0.38, -0.08, 0.17, 0.36], [-0.17, 0.1, 0.16, 0.22], [0.02, -0.1, 0.18, 0.62], [0.2, 0.12, 0.15, 0.28], [0.38, -0.08, 0.15, 0.46]]
+      .map(([x, z, w, h]) => outlined(box(w, h, w, TINT.slate, x, FLOOR + 0.015 + h / 2, z), COL.mint));
+    g.add(...towers);
+    const held = new THREE.Color(TINT.slate);
+    const freed = new THREE.Color(COL.mint);
+    const n = towers.length;
+    tick((t) => {
+      const p = (t * 0.9) % (n + 2.5);
+      towers.forEach((m, i) => {
+        const k = p > n + 1.5 ? n + 2.5 - p : clamp(p - i, 0, 1);
+        m.material.color.copy(held).lerp(freed, k * 0.85);
+        m.material.emissive.copy(m.material.color);
+        m.material.emissiveIntensity = 0.25 + 0.4 * k;
+      });
+    });
+  }, { glow: COL.violet }),
+
+  // Rainbow Dream Obby: hop from pad to pad up to the crown, then start again.
+  obby: () => mini((g, tick) => {
+    const pads = [[-0.42, -0.3, 0.12, TINT.pink], [-0.15, -0.18, -0.04, TINT.sky], [0.13, -0.05, 0.1, COL.mint], [0.4, 0.09, -0.02, TINT.gold]];
+    for (const [x, y, z, c] of pads) g.add(cyl(0.115, 0.05, c, x, y, z, 6, 0.45));
+    [TINT.pink, TINT.gold, COL.mint, TINT.sky].forEach((c, i) => {
+      g.add(at(new THREE.Mesh(new THREE.TorusGeometry(0.45 - i * 0.055, 0.024, 5, 28, Math.PI), matte(c, 0.6)), 0, -0.32, -0.24));
+    });
+    const crown = at(new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), matte(TINT.gold, 0.9)), 0.4, 0.34, -0.02);
+    const hopper = orb(0.055, 0xffffff, 0, 0, 0, 0.7);
+    g.add(crown, hopper);
+    const n = pads.length;
+    tick((t) => {
+      const p = (t * 1.25) % n;
+      const i = Math.floor(p);
+      const f = p - i;
+      const a = pads[i];
+      if (i < n - 1) {
+        const b = pads[i + 1];
+        const e = smooth(f, 0.15, 0.85); // a short rest on each pad
+        hopper.position.set(a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e + 0.08 + Math.sin(Math.PI * e) * 0.17, a[2] + (b[2] - a[2]) * e);
+        hopper.scale.setScalar(1);
+      } else {
+        // On the last pad: vanish, and reappear on the first one.
+        const pad = f < 0.5 ? a : pads[0];
+        hopper.position.set(pad[0], pad[1] + 0.08, pad[2]);
+        hopper.scale.setScalar(tiny(Math.abs(1 - f * 2)));
+      }
+      crown.rotation.y = t * 2;
+      crown.position.y = 0.34 + Math.sin(t * 3) * 0.02;
+    });
+  }, { glow: TINT.pink }),
+
+  // Moving Day: the truck on the road.
+  truck: () => mini((g, tick) => {
+    const body = new THREE.Group();
+    body.add(
+      box(0.5, 0.3, 0.28, TINT.paper, -0.1, 0.02, 0),
+      box(0.505, 0.05, 0.285, COL.violet, -0.1, -0.03, 0, 0.5),
+      box(0.2, 0.2, 0.28, COL.mint, 0.27, -0.03, 0, 0.4),
+      box(0.02, 0.09, 0.22, TINT.ink, 0.372, 0.01, 0),
+      box(0.72, 0.04, 0.24, TINT.ink, 0.01, -0.15, 0),
+    );
+    const wheels = [[-0.24, 0.14], [-0.24, -0.14], [0.25, 0.14], [0.25, -0.14]].map(([x, z]) => {
+      const w = outlined(cyl(0.075, 0.05, TINT.slate, x, -0.2, z, 8), COL.cyan);
+      w.rotation.x = Math.PI / 2;
+      return w;
+    });
+    const truck = at(new THREE.Group(), 0, -0.1, 0);
+    truck.add(body, ...wheels);
+    const dashes = [0, 1, 2, 3, 4].map(() => box(0.11, 0.008, 0.03, COL.mint, 0, FLOOR, 0, 0.8));
+    g.add(truck, ...dashes);
+    tick((t, d) => {
+      wheels.forEach((w) => { w.rotation.y -= d * 7; });
+      body.position.y = Math.sin(t * 9) * 0.008;
+      body.rotation.z = Math.sin(t * 4.5) * 0.015;
+      dashes.forEach((m, i) => { m.position.x = 0.55 - (((i / 5 + t * 0.45) % 1) * 1.1); });
+    });
+  }, { glow: COL.mint }),
+
+  // Canada Paycheque: pay comes in, deductions come off, and what is left is yours.
+  paycheque: () => mini((g, tick) => {
+    const stacks = [[-0.3, 6, COL.mint], [0, 2, COL.violet], [0.3, 4, COL.cyan]];
+    const coins = [];
+    stacks.forEach(([x, n, c], s) => {
+      for (let k = 0; k < n; k++) {
+        const coin = cyl(0.115, 0.04, c, x, 0, 0.08, 14, 0.4);
+        coin.userData = { y: FLOOR + 0.03 + k * 0.05, from: s * 0.8 + (k / n) * 0.7 };
+        coins.push(coin);
+      }
+    });
+    const leaf = new THREE.Mesh(new THREE.ExtrudeGeometry(mapleLeaf(), { depth: 0.1, bevelEnabled: false }), matte(TINT.red, 0.55));
+    leaf.scale.setScalar(0.3);
+    at(leaf, 0, 0.2, -0.2);
+    g.add(...coins, leaf);
+    tick((t) => {
+      const p = (t * 0.55) % 3.4;
+      const out = clamp((3.4 - p) / 0.3, 0, 1);
+      for (const coin of coins) {
+        const k = Math.min(out, clamp((p - coin.userData.from) / 0.15, 0, 1));
+        coin.scale.setScalar(tiny(k));
+        coin.position.y = coin.userData.y + (1 - k) * 0.2;
+      }
+    });
+  }, { glow: COL.cyan }),
+
+  // Pianotes: keys play a tune, a note rises from each.
+  piano: () => mini((g, tick) => {
+    g.add(box(0.94, 0.06, 0.42, TINT.ink, 0, FLOOR + 0.03, 0));
+    const whites = [0, 1, 2, 3, 4, 5, 6].map((i) => box(0.115, 0.05, 0.36, TINT.paper, -0.39 + i * 0.13, FLOOR + 0.085, 0.02, 0.25));
+    const blacks = [0, 1, 3, 4, 5].map((i) => box(0.07, 0.05, 0.2, TINT.slate, -0.325 + i * 0.13, FLOOR + 0.125, -0.06));
+    const note = new THREE.Group();
+    note.add(orb(0.05, COL.mint, 0, 0, 0, 0.8), box(0.014, 0.17, 0.014, COL.mint, 0.043, 0.085, 0, 0.8), box(0.07, 0.03, 0.014, COL.mint, 0.075, 0.155, 0, 0.8));
+    g.add(...whites, ...blacks, note);
+    const TUNE = [0, 2, 4, 2, 5, 4, 1, 3];
+    const plain = new THREE.Color(TINT.paper);
+    const lit = new THREE.Color(COL.mint);
+    tick((t) => {
+      const p = t * 2.2;
+      const key = TUNE[Math.floor(p) % TUNE.length];
+      const f = p % 1;
+      whites.forEach((k, i) => {
+        const on = i === key ? Math.sin(Math.PI * Math.min(1, f * 1.6)) : 0;
+        k.position.y = FLOOR + 0.085 - on * 0.022;
+        k.material.color.copy(plain).lerp(lit, on);
+        k.material.emissive.copy(k.material.color);
+      });
+      note.position.set(whites[key].position.x - 0.03, FLOOR + 0.3 + f * 0.3, 0.02);
+      note.scale.setScalar(tiny(Math.sin(Math.PI * f)));
+    });
+  }, { glow: COL.cyan, tilt: 0.55 }),
+
+  // Speed Reader: an open book, and above it one word at a time.
+  reader: () => mini((g, tick) => {
+    const page = (side) => {
+      const p = new THREE.Group();
+      p.add(box(0.4, 0.035, 0.52, TINT.paper, side * 0.2, 0, 0, 0.2));
+      for (let i = 0; i < 4; i++) p.add(box(0.3 - (i % 2) * 0.08, 0.006, 0.03, COL.muted, side * 0.2 - (i % 2) * 0.04, 0.021, -0.16 + i * 0.1));
+      p.rotation.z = side * 0.2; // the pages rise away from the spine
+      return p;
+    };
+    const book = at(new THREE.Group(), 0, FLOOR + 0.08, 0.04);
+    book.add(box(0.86, 0.02, 0.56, COL.violet, 0, -0.035, 0, 0.4), page(-1), page(1));
+    const word = box(1, 0.09, 0.03, COL.mint, 0, 0.22, 0, 0.7);
+    const focus = box(0.035, 0.14, 0.035, 0xffffff, 0, 0.22, 0.005, 0.9);
+    g.add(book, word, focus);
+    const WORDS = [0.34, 0.2, 0.46, 0.26, 0.4, 0.16, 0.3];
+    tick((t) => {
+      const p = t * 3.2;
+      word.scale.x = WORDS[Math.floor(p) % WORDS.length] * (0.8 + 0.2 * Math.min(1, (p % 1) * 5));
+    });
+  }, { glow: COL.mint, tilt: 0.5 }),
+
+  // Mobile & web apps: the same interface assembles in a browser window and on a phone.
+  devices: () => mini((g, tick) => {
+    const blocks = [];
+    const screen = (frame, list) => {
+      list.forEach(([x, y, w, h, c]) => {
+        const b = box(w, h, 0.012, c, x, y, 0.022, 0.55);
+        blocks.push(b);
+        frame.add(b);
+      });
+      return frame;
+    };
+    const win = screen(at(new THREE.Group(), -0.1, -0.1, -0.1),
+      [[0, 0.06, 0.6, 0.16, COL.violet], [-0.2, -0.13, 0.18, 0.14, COL.mint], [0, -0.13, 0.18, 0.14, COL.cyan], [0.2, -0.13, 0.18, 0.14, COL.mint]]);
+    win.add(outlined(box(0.7, 0.5, 0.03, TINT.ink), COL.cyan), box(0.7, 0.07, 0.034, TINT.slate, 0, 0.215, 0));
+    [COL.mint, COL.cyan, COL.violet].forEach((c, i) => win.add(orb(0.014, c, -0.31 + i * 0.045, 0.215, 0.02, 0.9)));
+    const phone = screen(at(new THREE.Group(), 0.3, -0.13, 0.2),
+      [[0, 0.12, 0.2, 0.14, COL.violet], [0, -0.02, 0.2, 0.08, COL.mint], [0, -0.13, 0.2, 0.08, COL.cyan]]);
+    phone.add(outlined(box(0.26, 0.5, 0.035, TINT.ink), COL.mint));
+    phone.rotation.y = -0.35;
+    g.add(win, phone);
+    tick((t) => {
+      const p = (t * 0.8) % 4;
+      blocks.forEach((b, j) => {
+        const k = tiny(p > 3.6 ? (4 - p) / 0.4 : clamp((p - 0.2 - j * 0.3) / 0.25, 0, 1));
+        b.scale.set(k, k, 1);
+      });
+    });
+  }, { glow: COL.cyan, tilt: 0.22 }),
+
+  // Games & 3D: a joystick, and the cube it steers.
+  joystick: () => mini((g, tick) => {
+    const top = FLOOR + 0.13;
+    const stick = at(new THREE.Group(), -0.2, top, 0);
+    stick.add(cyl(0.028, 0.24, TINT.paper, 0, 0.12, 0, 8), orb(0.075, COL.mint, 0, 0.27, 0, 0.6));
+    const buttons = [[0.14, 0.08, COL.cyan], [0.28, -0.06, COL.violet]].map(([x, z, c]) => cyl(0.06, 0.04, c, x, top + 0.02, z, 12, 0.6));
+    const cube = outlined(box(0.15, 0.15, 0.15, COL.cyan, 0, 0, 0, 0.5), 0xffffff);
+    g.add(outlined(box(0.78, 0.12, 0.5, TINT.ink, 0, FLOOR + 0.07, 0), COL.violet), stick, ...buttons, cube);
+    tick((t) => {
+      const ax = Math.sin(t * 1.7);
+      const az = Math.sin(t * 1.1 + 1);
+      stick.rotation.z = -ax * 0.38;
+      stick.rotation.x = az * 0.3;
+      cube.position.set(0.14 + ax * 0.2, 0.28 + Math.abs(Math.sin(t * 2.2)) * 0.06, az * 0.12);
+      cube.rotation.set(t * 0.9, t * 1.3, 0);
+      buttons.forEach((b, i) => { b.position.y = top + 0.02 - Math.max(0, Math.sin(t * 2.2 + i * Math.PI)) * 0.02; });
+    });
+  }, { glow: COL.violet }),
+
+  // Custom software: parts built to work together.
+  gears: () => mini((g, tick) => {
+    const A = 1.22; // direction from the middle gear to the small one
+    const gear = (teeth, c, x, y) => {
+      const geo = new THREE.ExtrudeGeometry(gearShape(teeth), { depth: 0.07, bevelEnabled: false, curveSegments: 10 });
+      geo.translate(0, 0, -0.035);
+      return at(new THREE.Mesh(geo, matte(c, 0.4)), x, y, 0);
+    };
+    const a = gear(12, COL.mint, -0.21, -0.1);
+    const b = gear(8, COL.violet, 0.19, -0.1);
+    const c = gear(6, COL.cyan, 0.19 + Math.cos(A) * 0.28, -0.1 + Math.sin(A) * 0.28);
+    g.add(a, b, c);
+    tick((t) => {
+      // Speeds follow the tooth counts; the offsets keep teeth in gaps.
+      a.rotation.z = t * 0.7;
+      b.rotation.z = -a.rotation.z * 1.5 + Math.PI / 8;
+      c.rotation.z = -b.rotation.z * (4 / 3) + A * (7 / 3) + (5 * Math.PI) / 6;
+    });
+  }, { glow: COL.cyan, tilt: 0.2, sway: 0.35 }),
 };
 
 /** Rounded-square outline shared by the social glyphs. */
@@ -802,18 +956,20 @@ function SocialRow(owner, d, iconSize, gap) {
   return row;
 }
 
-// Card type sizes per layout (world units).
+// Card type sizes per layout (world units). `stage` is the height kept for the miniature.
 const CARD_SZ = {
-  phone: { pad: 0.5, num: 0.22, title: 0.52, body: 0.31, lh: 1.5, footer: 0.22, icon: 0.5 },
-  tablet: { pad: 0.48, num: 0.2, title: 0.5, body: 0.29, lh: 1.5, footer: 0.21, icon: 0.5 },
-  desktop: { pad: 0.42, num: 0.18, title: 0.48, body: 0.25, lh: 1.5, footer: 0.19, icon: 0.45 },
+  phone: { pad: 0.5, num: 0.22, title: 0.52, body: 0.31, lh: 1.5, footer: 0.22, stage: 2.1 },
+  tablet: { pad: 0.48, num: 0.2, title: 0.5, body: 0.29, lh: 1.5, footer: 0.21, stage: 2.3 },
+  desktop: { pad: 0.42, num: 0.18, title: 0.48, body: 0.25, lh: 1.5, footer: 0.19, stage: 2.3 },
 };
 
 function cardHeight(c, w, s) {
   const lines = estLines(c.body, s.body, w - s.pad * 2);
-  return s.pad + s.num + 0.2 + s.title * 1.15 + 0.3 + lines * s.body * s.lh + (c.status || c.linkLabel ? 0.45 + s.footer : 0) + s.pad;
+  return s.pad + s.num + s.stage + s.title * 1.15 + 0.25 + lines * s.body * s.lh + (c.status || c.linkLabel ? 0.45 + s.footer : 0) + s.pad;
 }
 
+// A card reads top to bottom: its kind, the miniature on its stage, then the
+// title, the description and a footer with the status and link.
 function Card(o) {
   const { w, s } = o;
   const h = o.h ?? cardHeight(o, w, s);
@@ -822,12 +978,20 @@ function Card(o) {
   g.add(p);
   const L = -w / 2 + s.pad;
   const top = h / 2 - s.pad;
-  const iconSpace = s.icon * 3.45;
+  const inner = w - s.pad * 2;
   // Layers sit at different depths above the glass, so tilting the card shows parallax.
-  g.add(T(o.num, { font: F_MED, size: s.num, color: COL.mint, ls: 0.25, x: L, y: top, z: 0.14, fit: w - s.pad * 2 - iconSpace }));
-  const yTitle = top - s.num - 0.2;
-  g.add(T(o.title, { font: F_DISPLAY, size: s.title, x: L, y: yTitle, z: 0.2, fit: w - s.pad * 2 - iconSpace }));
-  g.add(T(o.body, { size: s.body, color: COL.muted, lh: s.lh, maxWidth: w - s.pad * 2, x: L, y: yTitle - s.title * 1.15 - 0.3, z: 0.08 }));
+  g.add(T(o.num, { font: F_MED, size: s.num, color: COL.mint, ls: 0.25, x: L, y: top, z: 0.14, fit: inner }));
+  const model = (MINIS[o.icon] ?? MINIS.gears)();
+  // A miniature with its pedestal spans about -0.6..0.5 units top to bottom.
+  const ms = s.stage / 1.15;
+  model.scale.setScalar(ms);
+  model.position.set(0, top - s.num - s.stage * 0.5 + 0.12 * ms, 0.5);
+  model.userData.owner = o.owner;
+  icons.push(model);
+  g.add(model);
+  const yTitle = top - s.num - s.stage;
+  g.add(T(o.title, { font: F_DISPLAY, size: s.title, x: L, y: yTitle, z: 0.2, fit: inner }));
+  g.add(T(o.body, { size: s.body, color: COL.muted, lh: s.lh, maxWidth: inner, x: L, y: yTitle - s.title * 1.15 - 0.25, z: 0.08 }));
   if (o.status || o.linkLabel) {
     // Footer: status (violet), then the link label (mint) and an arrow, laid out
     // left to right once the text widths are known.
@@ -851,22 +1015,16 @@ function Card(o) {
     if (o.linkLabel) {
       arrow = linkArrow(s.footer * 0.85, COL.mint);
       lk = T(o.linkLabel, { ...ft, color: COL.mint, x: L, onSync: place,
-        fit: w - s.pad * 2 - s.footer * 2 - (o.status ? est(o.status) + gap : 0) });
+        fit: inner - s.footer * 2 - (o.status ? est(o.status) + gap : 0) });
       g.add(lk, arrow);
     }
     place();
   }
-  const icon = ICONS[o.icon]();
-  icon.scale.setScalar((s.icon / 0.48) * 1.3);
-  icon.position.set(w / 2 - s.pad - s.icon * 1.45, top - s.icon, 0.5);
-  icon.userData.spin = 1;
-  icons.push(icon);
-  g.add(icon);
   const e = addHit(p, o.owner, o.onClick, (v) => {
     p.material.uniforms.uHover.value = v;
     g.position.z = v * 0.3;
     g.scale.setScalar(1 + v * 0.015);
-    icon.userData.spin = 1 + v * 4;
+    model.userData.spin = 1 + v * 1.6;
   });
   e.tilt = { obj: g, panel: p, w, h, max: 0.17 };
   g.userData.h = h;
@@ -897,7 +1055,7 @@ let S = 50; // pixels per world unit at the content plane
 let HUD_TOP = 84;
 let HUD_BOTTOM = 56;
 
-function desktopScale() { return Math.min((innerWidth - 180) / 21.5, (innerHeight - 84 - 56) / 10.8); }
+function desktopScale() { return Math.min((innerWidth - 260) / 21.5, (innerHeight - 84 - 56) / 10.8); }
 function chooseMode() {
   if (innerWidth >= 1000 && innerHeight >= 560 && desktopScale() >= 42) return 'desktop';
   if (innerWidth >= 640) return 'tablet'; // includes phones in landscape
@@ -908,7 +1066,7 @@ function scaleFor(m) {
   if (m === 'tablet') {
     const byWidth = (innerWidth - 80) / MODES.tablet.W;
     // Landscape phones: also fit the home screen's height so it shows in full.
-    const byHeight = innerHeight < 500 ? (innerHeight - 92) / 6.2 : Infinity;
+    const byHeight = innerHeight < 500 ? (innerHeight - 92) / 6.75 : Infinity;
     return clamp(Math.min(byWidth, byHeight), 38, 75);
   }
   return clamp((innerWidth - 36) / MODES.phone.W, 38, 72);
@@ -932,6 +1090,48 @@ for (const name of SECTIONS) {
   g.userData.alpha = -1;
   scene.add(g);
   sections[name] = g;
+}
+
+// Space dust: motes fixed in the world, so a flight between sections has
+// something to fly past. The space in front of each section, where its
+// content is read, is kept clear.
+{
+  const N = LOW_POWER ? 500 : 1200;
+  const pos = new Float32Array(N * 3);
+  const size = new Float32Array(N);
+  const inverse = SECTIONS.map((name) => { sections[name].updateMatrixWorld(); return sections[name].matrixWorld.clone().invert(); });
+  const p = new V3();
+  const q = new V3();
+  for (let i = 0; i < N;) {
+    p.set((Math.random() - 0.5) * 100, -24 + Math.random() * 52, 26 - Math.random() * 126);
+    if (inverse.some((m) => { q.copy(p).applyMatrix4(m); return q.z > -14 && q.z < 22 && Math.abs(q.x) < 15 && q.y < 9 && q.y > -70; })) continue;
+    p.toArray(pos, i * 3);
+    size[i++] = 0.6 + Math.random() * 1.4;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
+  const dust = new THREE.Points(geo, new THREE.ShaderMaterial({
+    uniforms: { uPixelRatio: { value: renderer.getPixelRatio() } },
+    vertexShader: `
+      attribute float size; uniform float uPixelRatio; varying float vA;
+      void main() {
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        float d = -mv.z;
+        vA = smoothstep(0.5, 3.0, d) * (1.0 - smoothstep(30.0, 60.0, d));
+        gl_PointSize = clamp(size * uPixelRatio * 34.0 / max(d, 0.1), 1.0, 7.0 * uPixelRatio);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      varying float vA;
+      void main() {
+        float d = length(gl_PointCoord - 0.5);
+        gl_FragColor = vec4(0.62, 0.95, 0.9, smoothstep(0.5, 0.0, d) * vA * 0.5);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+  }));
+  dust.frustumCulled = false;
+  scene.add(dust);
 }
 
 let icons = [];
@@ -959,7 +1159,7 @@ function makeCrystal() {
 
 // Visual config per card; the words come from the locale files (same order).
 // Work cards are configured per project in projects.js.
-const SERVICE_ICONS = ['moons', 'belt', 'inclined'];
+const SERVICE_ICONS = ['devices', 'joystick', 'gears'];
 /** Translation for an optional key, or null when no locale defines it. */
 const optional = (key) => { const v = tr(key); return v === key ? null : v; };
 const projectCards = (cat) => cat.projects.map((p) => {
@@ -994,14 +1194,15 @@ function buildHome(g, m) {
     g.add(T(up('home.eyebrow'), { font: F_MED, size: 0.26, color: COL.mint, ls: 0.3, x: L, y: 3.7 }));
     g.add(T('NORDCIEL', { font: F_DISPLAY, size: 2.7, ls: 0.02, x: L, y: 3.3, glow: COL.cyan, glowA: 0.35 }));
     g.add(T(tr('home.tagline'), { font: F_MED, size: 0.62, color: COL.mint, x: L, y: 0.3, glow: COL.mint, glowA: 0.25, fit: 13.2 }));
-    g.add(T(tr('home.lead'), { size: 0.3, color: COL.muted, lh: 1.55, maxWidth: 9, x: L, y: -0.75 }));
+    g.add(T(tr('home.motto'), { font: F_MED, size: 0.38, x: L, y: -0.72, fit: 9 }));
+    g.add(T(tr('home.lead'), { size: 0.3, color: COL.muted, lh: 1.55, maxWidth: 9, x: L, y: -1.38 }));
     const b1 = Button(up('home.ctaWork'), { w: 4.2, owner: 'home', primary: true, onClick: () => go(1) });
-    b1.position.set(L + 2.1, -2.95, 0);
+    b1.position.set(L + 2.1, -3.2, 0);
     const b2 = Button(EMAIL_LABEL(), { w: 5.4, owner: 'home', onClick: mail });
-    b2.position.set(L + 4.5 + 2.7, -2.95, 0);
+    b2.position.set(L + 4.5 + 2.7, -3.2, 0);
     g.add(b1, b2);
-    crystal.position.set(6.6, 0.4, 0);
-    g.userData.bounds = { top: 4.1, bottom: -3.55, cx: -0.6 };
+    crystal.position.set(6.0, 0.3, 0); // clear of the waypoint rail on narrower windows
+    g.userData.bounds = { top: 4.1, bottom: -3.8, cx: -0.6 };
     return;
   }
   if (m === 'tablet' && SHORT) {
@@ -1015,6 +1216,8 @@ function buildHome(g, m) {
     y -= 1.5 * 1.05 + 0.2;
     g.add(T(tr('home.tagline'), { font: F_MED, size: 0.46, color: COL.mint, maxWidth: CW, lh: 1.2, x: L, y }));
     y -= estLines(tr('home.tagline'), 0.46, CW, 0.56) * 0.46 * 1.2 + 0.25;
+    g.add(T(tr('home.motto'), { font: F_MED, size: 0.33, x: L, y, fit: CW }));
+    y -= 0.33 + 0.2;
     g.add(T(tr('home.lead'), { size: 0.29, color: COL.muted, lh: 1.5, maxWidth: CW, x: L, y }));
     y -= estLines(tr('home.lead'), 0.29, CW) * 0.29 * 1.5 + 0.4;
     const b1 = Button(up('home.ctaWork'), { w: 3.6, h: 0.9, size: 0.22, owner: 'home', primary: true, onClick: () => go(1) });
@@ -1028,26 +1231,29 @@ function buildHome(g, m) {
     g.userData.bounds = { top: 0, bottom: y, cx: 0 };
     return;
   }
-  // Phone / tablet: a centred column, laid out top-down from y = 0.
+  // Phone / tablet: a centred column. The words are laid out top-down first;
+  // the crystal above them then takes the height that is left (within limits),
+  // so the whole home screen fits whenever the screen allows it.
   const CW = MODES[m].colW;
   const tab = m === 'tablet';
   const c = { ax: 'center', align: 'center' };
-  const cs = tab ? 0.62 : 0.46;
-  crystal.scale.setScalar(cs);
-  crystal.position.set(0, -3.3 * cs, -0.5);
-  let y = -6.6 * cs - 0.2;
+  const column = [];
+  let y = 0;
   const eb = tab ? 0.26 : 0.24;
-  g.add(T(up('home.eyebrow'), { ...c, font: F_MED, size: eb, color: COL.mint, ls: 0.3, y, fit: CW }));
+  column.push(T(up('home.eyebrow'), { ...c, font: F_MED, size: eb, color: COL.mint, ls: 0.3, y, fit: CW }));
   y -= eb + 0.32;
   const ts = tab ? 1.9 : 1.35;
-  g.add(T('NORDCIEL', { ...c, font: F_DISPLAY, size: ts, y, glow: COL.cyan, glowA: 0.35, fit: CW }));
+  column.push(T('NORDCIEL', { ...c, font: F_DISPLAY, size: ts, y, glow: COL.cyan, glowA: 0.35, fit: CW }));
   y -= ts * 1.05 + 0.3;
   const tg = tab ? 0.6 : 0.5;
-  g.add(T(tr('home.tagline'), { ...c, font: F_MED, size: tg, color: COL.mint, maxWidth: CW, lh: 1.2, y }));
+  column.push(T(tr('home.tagline'), { ...c, font: F_MED, size: tg, color: COL.mint, maxWidth: CW, lh: 1.2, y }));
   y -= estLines(tr('home.tagline'), tg, CW, 0.56) * tg * 1.2 + 0.35;
+  const ms = tab ? 0.42 : 0.38;
+  column.push(T(tr('home.motto'), { ...c, font: F_MED, size: ms, y, fit: CW }));
+  y -= ms + 0.3;
   const ls = tab ? 0.34 : 0.32;
   const lw = CW * 0.96;
-  g.add(T(tr('home.lead'), { ...c, size: ls, color: COL.muted, lh: 1.55, maxWidth: lw, y }));
+  column.push(T(tr('home.lead'), { ...c, size: ls, color: COL.muted, lh: 1.55, maxWidth: lw, y }));
   y -= estLines(tr('home.lead'), ls, lw) * ls * 1.55 + 0.6;
   const bh = 1.05;
   const bw = tab ? 6.4 : CW;
@@ -1057,8 +1263,17 @@ function buildHome(g, m) {
   const b2 = Button(EMAIL_LABEL(), { w: bw, h: bh, size: 0.27, owner: 'home', onClick: mail });
   b2.position.set(0, y - bh / 2, 0);
   y -= bh;
-  g.add(b1, b2);
-  g.userData.bounds = { top: 0, bottom: y, cx: 0 };
+  column.push(b1, b2);
+  const room = (innerHeight - HUD_TOP - HUD_BOTTOM) / S + y - 0.3;
+  const cs = clamp(room / 6.6, 0.26, tab ? 0.62 : 0.46);
+  crystal.scale.setScalar(cs);
+  crystal.position.set(0, -3.3 * cs, -0.5);
+  const shift = -6.6 * cs - 0.2;
+  for (const o of column) {
+    o.position.y += shift;
+    g.add(o);
+  }
+  g.userData.bounds = { top: 0, bottom: y + shift, cx: 0 };
 }
 
 function buildCardsSection(g, name, num, icns, m) {
@@ -1117,10 +1332,21 @@ function CategoryHeader(label, x0, x1, size) {
   return g;
 }
 
+// Which part of the Work section is shown: 'all', or one category id from projects.js.
+let workFilter = 'all';
+function setWorkFilter(id) {
+  if (id === workFilter) return;
+  workFilter = id;
+  buildSection('work', mode);
+  scrollTarget = 0;
+  if (!reduceMotion) choreograph('work', 'refresh', performance.now());
+}
+
 /**
- * Work: one block per category (projects.js), each a header and rows of cards.
- * Rows with fewer cards than columns are centred. Taller than the screen on
- * most layouts, so the section scrolls.
+ * Work: filter chips, then one block per category (projects.js), each a header
+ * and rows of cards. Rows with fewer cards than columns are centred. Showing
+ * everything is taller than most screens, so the section scrolls; one category
+ * usually fits.
  */
 function buildWork(g, m) {
   const label = tr('work.title');
@@ -1129,39 +1355,64 @@ function buildWork(g, m) {
   const desk = m === 'desktop';
   const L = desk ? -10.2 : -M.W / 2;
   const R = desk ? 10.2 : M.W / 2;
-  const cats = CATEGORIES.map((c) => ({ id: c.id, cards: projectCards(c) })).filter((c) => c.cards.length);
+  const allCats = CATEGORIES.map((c) => ({ id: c.id, cards: projectCards(c) })).filter((c) => c.cards.length);
+  if (!allCats.some((c) => c.id === workFilter)) workFilter = 'all';
+  const cats = workFilter === 'all' ? allCats : allCats.filter((c) => c.id === workFilter);
+  // Title and chips stay put when the filter changes; only the cards are dealt again.
+  const fixed = (o) => { o.userData.fixed = true; g.add(o); };
   let y;
   if (desk) {
-    g.add(T(`02 / ${label.toUpperCase()}`, { font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, x: L, y: 4.9 }));
-    g.add(T(label, { font: F_DISPLAY, size: 1.3, x: L, y: 4.5, glow: COL.cyan, glowA: 0.3 }));
+    fixed(T(`02 / ${label.toUpperCase()}`, { font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, x: L, y: 4.9 }));
+    fixed(T(label, { font: F_DISPLAY, size: 1.3, x: L, y: 4.5, glow: COL.cyan, glowA: 0.3 }));
     y = 2.75;
   } else {
-    g.add(T(`02 / ${label.toUpperCase()}`, { font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, x: L, y: 0 }));
+    fixed(T(`02 / ${label.toUpperCase()}`, { font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, x: L, y: 0 }));
     const hs = m === 'tablet' ? 1.2 : 1.05;
-    g.add(T(label, { font: F_DISPLAY, size: hs, x: L, y: -0.42, glow: COL.cyan, glowA: 0.3, fit: M.W }));
-    y = -0.42 - hs * 1.15 - 0.45;
+    fixed(T(label, { font: F_DISPLAY, size: hs, x: L, y: -0.42, glow: COL.cyan, glowA: 0.3, fit: M.W }));
+    y = -0.42 - hs * 1.15 - 0.35;
   }
-  // One card height for the whole section keeps the grid tidy.
-  const all = cats.flatMap((c) => c.cards);
-  const h = Math.max(desk ? 3.9 : 0, ...all.map((c) => cardHeight(c, M.cardW, s)));
+
+  // Filter chips, each with its number of projects: beside the title on wide
+  // screens, under it otherwise.
+  const chips = [['all', up('work.filters.all'), allCats.reduce((n, c) => n + c.cards.length, 0)],
+    ...allCats.map((c) => [c.id, up(`work.categories.${c.id}`), c.cards.length])];
+  const ch = desk ? 0.72 : 0.9;
+  const cs = desk ? 0.2 : 0.22;
+  const cgap = desk ? 0.2 : 0.22;
+  const natural = chips.map(([, text, n]) => (text.length + String(n).length + 2) * cs * 0.82 + ch * 1.1);
+  const fitK = Math.min(1, (R - L - cgap * (chips.length - 1)) / natural.reduce((a, b) => a + b, 0));
+  const widths = natural.map((w) => w * fitK);
+  let x = desk ? R - widths.reduce((a, b) => a + b, 0) - cgap * (chips.length - 1) : L;
+  chips.forEach(([id, text, n], i) => {
+    const b = Button(`${text}  ${n}`, { w: widths[i], h: ch, size: cs, owner: 'work', primary: id === workFilter, onClick: () => setWorkFilter(id) });
+    b.position.set(x + widths[i] / 2, desk ? 3.72 : y - ch / 2, 0);
+    fixed(b);
+    x += widths[i] + cgap;
+  });
+  if (!desk) y -= ch + 0.55;
+
+  // One card height for the whole section (whatever the filter) keeps the grid tidy.
+  const h = Math.max(...allCats.flatMap((c) => c.cards).map((c) => cardHeight(c, M.cardW, s)));
   const hs = 0.24;
   const step = M.cardW + M.gap;
   cats.forEach((cat, ci) => {
-    if (ci > 0) y -= desk ? 0.55 : 0.5;
-    const head = CategoryHeader(up(`work.categories.${cat.id}`), L, R, hs);
-    head.position.y = y;
-    g.add(head);
-    y -= hs + 0.45;
+    if (cats.length > 1) {
+      if (ci > 0) y -= desk ? 0.55 : 0.5;
+      const head = CategoryHeader(up(`work.categories.${cat.id}`), L, R, hs);
+      head.position.y = y;
+      g.add(head);
+      y -= hs + 0.45;
+    }
     for (let r = 0; r < cat.cards.length; r += M.cols) {
       const row = cat.cards.slice(r, r + M.cols);
       // Rows are centred (a full row spans exactly the content width).
       const x0 = -((row.length - 1) * step) / 2;
       row.forEach((c, k) => {
         const holder = new THREE.Group();
-        const x = x0 + k * step;
-        holder.position.set(x, y - h / 2, 0);
+        const cx = x0 + k * step;
+        holder.position.set(cx, y - h / 2, 0);
         // On desktop the cards curve gently around the viewer.
-        if (desk) holder.rotation.y = -(x / step) * 0.08;
+        if (desk) holder.rotation.y = -(cx / step) * 0.08;
         holder.add(Card({ ...c, owner: 'work', w: M.cardW, h, s }));
         g.add(holder);
       });
@@ -1214,23 +1465,28 @@ function buildContact(g, m) {
   g.userData.bounds = { top: 0, bottom: y, cx: 0 };
 }
 
+const BUILDERS = {
+  home: buildHome,
+  work: buildWork,
+  services: (g, m) => buildCardsSection(g, 'services', '03', SERVICE_ICONS, m),
+  contact: buildContact,
+};
+
+/** (Re)build one section's 3D content for a layout mode. */
+function buildSection(name, m) {
+  for (let i = hits.length - 1; i >= 0; i--) if (hits[i].owner === name) hits.splice(i, 1);
+  icons = icons.filter((ic) => ic.userData.owner !== name);
+  const g = sections[name];
+  disposeTree(g);
+  g.clear();
+  g.userData.alpha = -1;
+  BUILDERS[name](g, m);
+  captureRest(g);
+  g.updateMatrixWorld(true);
+}
+
 function buildSections(m) {
-  for (let i = hits.length - 1; i >= 0; i--) if (hits[i].owner !== 'hud') hits.splice(i, 1);
-  icons = [];
-  for (const name of SECTIONS) {
-    const g = sections[name];
-    disposeTree(g);
-    g.clear();
-    g.userData.alpha = -1;
-  }
-  buildHome(sections.home, m);
-  buildWork(sections.work, m);
-  buildCardsSection(sections.services, 'services', '03', SERVICE_ICONS, m);
-  buildContact(sections.contact, m);
-  for (const name of SECTIONS) {
-    captureRest(sections[name]);
-    sections[name].updateMatrixWorld(true);
-  }
+  for (const name of SECTIONS) buildSection(name, m);
 }
 
 // ---------------------------------------------------------------------------
@@ -1275,18 +1531,27 @@ function orderedKids(g) {
 function choreograph(name, kind, startAt) {
   const g = sections[name];
   const hidden = g.userData.alpha < 0.05;
-  orderedKids(g).forEach(({ c, side }, i) => {
+  let kids = orderedKids(g);
+  if (kind === 'refresh') kids = kids.filter(({ c }) => !c.userData.fixed);
+  kids.forEach(({ c, side }, i) => {
     const cur = c.userData.off;
     if (kind === 'enter') {
+      // Arriving: assemble from depth. Clicks wait until this has mostly settled.
       c.userData.anim = {
         from: hidden ? { x: side * 1.6, y: -1.1, z: -6 - i * 0.4, rx: -0.6, ry: -side * 0.5, s: 0.86 } : { ...cur },
-        to: { ...ZERO_OFF }, t0: startAt + Math.min(i * 60, 480), dur: 1000, ease: easeOutExpo, scan: true,
+        to: { ...ZERO_OFF }, t0: startAt + Math.min(i * 45, 360), dur: 850, ease: easeOutExpo, scan: true, block: true,
+      };
+    } else if (kind === 'refresh') {
+      // Same place, new content (a filter changed): a short deal-in from just behind.
+      c.userData.anim = {
+        from: { x: 0, y: -0.5, z: -1.6, rx: -0.3, ry: 0, s: 0.94 },
+        to: { ...ZERO_OFF }, t0: startAt + Math.min(i * 35, 250), dur: 650, ease: easeOutExpo, scan: true,
       };
     } else {
       c.userData.anim = {
         from: { ...cur },
         to: { x: side * 1.4, y: 0.9, z: 3 + i * 0.3, rx: 0.4, ry: side * 0.45, s: 1.06 },
-        t0: startAt + Math.min(i * 30, 240), dur: 700, ease: easeInCubic, scan: false,
+        t0: startAt + Math.min(i * 30, 240), dur: 600, ease: easeInCubic, scan: false,
       };
     }
   });
@@ -1320,7 +1585,7 @@ function updateChoreography(now) {
       applyOff(c, o);
       if (a.scan) c.userData.scans.forEach((u) => { u.value = k > 0 && k < 1 ? clamp(k * 1.35, 0, 1) : 0; });
       if (k >= 1) c.userData.anim = null;
-      else if (a.scan && k < 0.75) busy = true;
+      else if (a.block && k < 0.6) busy = true;
     }
     g.userData.animating = busy;
   }
@@ -1344,10 +1609,15 @@ function textWidth(t, fallback) {
   return b ? b[2] - b[0] : fallback;
 }
 
+// Waypoint rail (wide screens): vertical spacing of its nodes, in pixels.
+const RAIL_STEP = 40;
+const railY = (p) => ((SECTIONS.length - 1) / 2 - p) * RAIL_STEP;
+let railPos = 0; // where the marker is, in sections (1.5 = halfway from the 2nd to the 3rd)
+
 const HUD_SZ = {
-  desktop: { m: 32, brand: 19, star: 17, menu: 12.5, lang: 11, foot: 10.5, hint: 10, top: 84, bottom: 56 },
-  tablet: { m: 28, brand: 17, star: 15, toggle: 14, item: 21, lang: 14, foot: 11, hint: 10, top: 72, bottom: 64 },
-  phone: { m: 18, brand: 16, star: 14, toggle: 13.5, item: 20, lang: 14, foot: 10.5, hint: 10, top: 64, bottom: 64 },
+  desktop: { m: 32, brand: 19, star: 17, menu: 12.5, lang: 11, foot: 10.5, hint: 11, top: 84, bottom: 56 },
+  tablet: { m: 28, brand: 17, star: 15, toggle: 14, item: 21, lang: 14, foot: 11, hint: 11, top: 72, bottom: 78 },
+  phone: { m: 18, brand: 16, star: 14, toggle: 13.5, item: 20, lang: 14, foot: 10.5, hint: 11, top: 64, bottom: 78 },
 };
 
 function buildHud(m) {
@@ -1426,15 +1696,33 @@ function buildHud(m) {
     addHit(E.mPrivacyHit, 'hud', goPrivacy, (v) => { E.mPrivacy.color = v > 0.5 ? COL.mint : COL.muted; }, () => menuOpen);
     hud.add(E.mPrivacy, E.mPrivacyHit, E.burger, E.toggleHit);
   } else {
-    E.dots = SECTIONS.map(() => {
-      const d = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 26), hudMat(COL.muted, 0.5));
-      d.renderOrder = 1000;
-      hud.add(d);
-      return d;
+    // Waypoint rail: a node per section (click to fly there) and a marker that
+    // travels along it with the camera. The name of the section you are in, or
+    // are pointing at, shows beside its number.
+    const flat = (w, h, c, opacity, order) => {
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(w, h), hudMat(c, opacity));
+      q.renderOrder = order;
+      hud.add(q);
+      return q;
+    };
+    E.rail = flat(1.5, RAIL_STEP * (SECTIONS.length - 1), COL.muted, 0.3, 1000);
+    E.nodes = SECTIONS.map((_, i) => {
+      const node = flat(6, 6, COL.muted, 1, 1001);
+      node.rotation.z = Math.PI / 4;
+      const rt = { font: F_MED, size: 10.5, ax: 'right', ay: 'middle', hud: true };
+      const num = T(String(i + 1).padStart(2, '0'), { ...rt, ls: 0.1, color: COL.muted });
+      const name = T(LABELS[i], { ...rt, ls: 0.2, color: COL.text });
+      name.fillOpacity = 0;
+      const hit = HitPlane();
+      const entry = addHit(hit, 'hud', () => go(i));
+      hud.add(num, name, hit);
+      return { node, num, name, entry, hit };
     });
-    E.counter = T('01', { font: F_DISPLAY, size: 19, ax: 'right', ay: 'middle', hud: true, color: COL.mint });
-    E.counterTotal = T('/ 04', { font: F_MED, size: 10, ax: 'right', ay: 'middle', hud: true, color: COL.muted, ls: 0.1 });
-    hud.add(E.counter, E.counterTotal);
+    E.marker = flat(11, 11, COL.mint, 1, 1002);
+    E.marker.rotation.z = Math.PI / 4;
+    E.keys = T(up('nav.keys'), { font: F_MED, size: 9, ls: 0.2, ax: 'right', ay: 'middle', hud: true, color: COL.muted });
+    E.keys.fillOpacity = 0.75;
+    hud.add(E.keys);
   }
 
   // Footer
@@ -1456,8 +1744,18 @@ function buildHud(m) {
     addHit(E.privacyHit, 'hud', goPrivacy, (v) => { E.privacy.color = v > 0.5 ? COL.mint : COL.muted; });
     hud.add(E.privacy, E.privacyHit);
   }
-  E.hint = T(up(compact ? 'home.hintSwipe' : 'home.hintScroll'), { font: F_MED, size: Z.hint, ls: 0.35, ax: 'center', ay: 'middle', hud: true, color: COL.text });
-  hud.add(E.hint);
+  // Bottom prompt: says what comes next (more of this section, the next section,
+  // or back to the start) and does it when clicked or tapped.
+  E.nextLabels = { more: up('nav.more'), top: up('nav.top'), next: LABELS.map((l) => `${up('nav.next')} · ${l}`) };
+  E.next = T(E.nextLabels.next[1], { font: F_MED, size: Z.hint, ls: 0.3, ax: 'center', ay: 'middle', hud: true, color: COL.text });
+  E.next.fillOpacity = 0;
+  const cv = Z.hint * 0.5;
+  E.nextArrow = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(-cv, cv / 2, 0), new V3(0, -cv / 2, 0), new V3(cv, cv / 2, 0)]),
+    new THREE.LineBasicMaterial({ color: COL.mint, transparent: true, opacity: 0, depthTest: false }));
+  E.nextArrow.renderOrder = 1001;
+  E.nextHit = HitPlane();
+  addHit(E.nextHit, 'hud', onNext, (v) => { E.next.color = v > 0.5 ? COL.mint : COL.text; }, () => E.nextOn);
+  hud.add(E.next, E.nextArrow, E.nextHit);
 
   E.dim = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: COL.dark, transparent: true, opacity: 0.6, depthTest: false, depthWrite: false }));
   E.dim.renderOrder = 998.5;
@@ -1481,7 +1779,7 @@ function fadeBand(fromTop) {
     uniforms: { uTop: { value: fromTop ? 1 : 0 } },
     vertexShader: panelVS,
     fragmentShader: `uniform float uTop; varying vec2 vUv;
-      void main() { float k = uTop > 0.5 ? vUv.y : 1.0 - vUv.y; gl_FragColor = vec4(0.02, 0.03, 0.086, smoothstep(0.0, 1.0, k) * 0.92); }`,
+      void main() { float k = uTop > 0.5 ? vUv.y : 1.0 - vUv.y; gl_FragColor = vec4(0.02, 0.03, 0.086, smoothstep(0.0, 0.45, k) * 0.96); }`,
     transparent: true, depthTest: false, depthWrite: false,
   }));
   m.renderOrder = 998;
@@ -1524,9 +1822,16 @@ function layoutHud() {
       t.userData.w = w;
       x -= w + 36;
     }
-    E.dots.forEach((d, i) => d.position.set(right - 1, 60 - i * 40, 0));
-    E.counter.position.set(right - 8, -100, 0);
-    E.counterTotal.position.set(right - 8, -122, 0);
+    const rx = right - 4;
+    E.rail.position.set(rx, 0, 0);
+    E.nodes.forEach(({ node, num, name, hit }, i) => {
+      const y = railY(i);
+      node.position.set(rx, y, 0);
+      num.position.set(rx - 14, y, 0);
+      name.position.set(rx - 40, y, 0);
+      placeHit(hit, rx - 26, y, 84, RAIL_STEP);
+    });
+    E.keys.position.set(right + 2, railY(SECTIONS.length - 1) - 36, 0);
   } else {
     const bw = Z.toggle * 1.6;
     const bt = Math.max(2, Z.toggle * 0.15);
@@ -1613,7 +1918,8 @@ function layoutHud() {
     placeHit(hit, x - isz / 2, bottom, isz + 16, 44);
     x -= isz + 18;
   });
-  E.hint.position.set(0, bottom + (E.compact ? 26 : 0), 0);
+  // On narrow screens the prompt sits on its own line above the footer.
+  E.nextY = bottom + (E.compact && !SHORT ? 26 : 0);
   updateHudActive();
 }
 
@@ -1627,15 +1933,6 @@ function updateHudActive() {
     ? { x: a.position.x + 12, y: a.position.y, w: 6 }
     : { x: a.position.x - w / 2, y: a.position.y - 15, w };
   E.bar.visible = !E.compact || menuOpen;
-  if (!E.compact) {
-    E.dots.forEach((d, i) => {
-      d.material.color.set(i === current ? COL.mint : COL.muted);
-      d.material.opacity = i === current ? 1 : 0.4;
-      d.scale.y = i === current ? 1.3 : 1;
-    });
-    const n = String(current + 1).padStart(2, '0');
-    if (E.counter.text !== n) E.counter.text = n;
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1680,28 +1977,57 @@ function go(i, opts = {}) {
   const to = poseFor(i, scroll);
   if (opts.instant) {
     base.p.copy(to.p); base.q.copy(to.q); transition = null;
+    railPos = i;
     settle(SECTIONS[i]);
   } else {
     const now = performance.now();
-    const dur = reduceMotion ? 300 : (prev < 0 ? 2600 : 1800);
     const from = { p: base.p.clone(), q: base.q.clone() };
     // Cubic Bezier flight: climb out towards the target, swing wide, then glide
     // in along the destination's line of sight.
     const D = from.p.distanceTo(to.p);
+    // Short hops are quick; flying the length of the site takes a little longer.
+    const dur = reduceMotion ? 300 : prev < 0 ? 2200 : clamp(900 + D * 9, 1100, 1700);
     const UP = new V3(0, 1, 0);
     const c1 = from.p.clone().lerp(to.p, 0.25).addScaledVector(UP, D * 0.22)
       .addScaledVector(new V3(0, 0, 1).applyQuaternion(from.q), D * 0.08);
     const c2 = to.p.clone().addScaledVector(new V3(0, 0, 1).applyQuaternion(to.q), D * 0.45).addScaledVector(UP, D * 0.1);
-    transition = { from, to, c1, c2, t0: now, dur };
+    transition = { from, to, c1, c2, t0: now, dur, rail0: prev < 0 ? i : railPos };
     if (reduceMotion) {
       settle(SECTIONS[i]);
     } else {
       if (prev >= 0 && prev !== i) choreograph(SECTIONS[prev], 'exit', now);
-      choreograph(SECTIONS[i], 'enter', now + dur * 0.45);
+      choreograph(SECTIONS[i], 'enter', now + dur * 0.35);
     }
   }
   if (hudEls?.compact && menuOpen) setMenu(false); else updateHudActive();
-  history.replaceState(null, '', i ? `#${SECTIONS[i]}` : location.pathname + location.search);
+  // Each section visited is a step in the browser's history, so Back returns to it.
+  if (!opts.fromHistory) {
+    const url = i ? `#${SECTIONS[i]}` : location.pathname + location.search;
+    if (prev >= 0 && prev !== i) history.pushState(null, '', url); else history.replaceState(null, '', url);
+  }
+}
+
+window.addEventListener('popstate', () => {
+  if (!booted || document.body.classList.contains('fallback')) return;
+  const i = Math.max(0, SECTIONS.indexOf(location.hash.slice(1)));
+  if (i !== current) go(i, { fromHistory: true });
+});
+
+/** What the bottom prompt offers right now. */
+function nextState() {
+  const max = sectionMetrics(current).max;
+  if (max > 0.05 && scrollTarget < max - 0.05) return 'more';
+  return current < SECTIONS.length - 1 ? 'next' : 'top';
+}
+function onNext() {
+  if (current < 0) return;
+  const st = nextState();
+  if (st === 'more') {
+    // About a screenful further down.
+    scrollTarget = Math.min(sectionMetrics(current).max, scrollTarget + ((innerHeight - HUD_TOP - HUD_BOTTOM) * 0.8) / S);
+    scrollVel = 0;
+  } else if (st === 'next') go(current + 1);
+  else go(0);
 }
 
 const ease = (k) => (k < 0.5 ? 8 * k * k * k * k : 1 - Math.pow(-2 * k + 2, 4) / 2); // in-out quart
@@ -1846,13 +2172,16 @@ function scrollOrGo(dir) {
   else go(current + dir, { end: dir < 0 });
 }
 window.addEventListener('keydown', (e) => {
-  if (document.body.classList.contains('fallback')) return;
+  if (document.body.classList.contains('fallback') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'ArrowDown') { e.preventDefault(); scrollOrGo(1); }
   else if (e.key === 'ArrowUp') { e.preventDefault(); scrollOrGo(-1); }
   else if (['PageDown', ' '].includes(e.key)) { e.preventDefault(); go(current + 1); }
   else if (e.key === 'PageUp') { e.preventDefault(); go(current - 1); }
   else if (e.key === 'Home') go(0);
   else if (e.key === 'End') go(SECTIONS.length - 1);
+  else if (e.key === 'ArrowRight') go(current + 1);
+  else if (e.key === 'ArrowLeft') go(current - 1);
+  else if (/^[1-9]$/.test(e.key) && Number(e.key) <= SECTIONS.length) go(Number(e.key) - 1);
   else if (e.key === 'Escape') setMenu(false);
 });
 
@@ -1950,6 +2279,7 @@ function frame() {
     if (k >= 1) k = 1;
     const e = ease(k);
     const { from, to, c1, c2 } = transition;
+    railPos = transition.rail0 + (current - transition.rail0) * e;
     base.q.slerpQuaternions(from.q, to.q, e);
     if (reduceMotion) {
       base.p.lerpVectors(from.p, to.p, e);
@@ -1983,6 +2313,9 @@ function frame() {
     const p = poseFor(current, scroll);
     base.p.copy(p.p);
     base.q.copy(p.q);
+    // Scrolling through a long section moves the rail marker part of the way to the next node.
+    const along = Math.min(SECTIONS.length - 1, current + (max > 0 ? clamp(scroll / max, 0, 1) * 0.4 : 0));
+    railPos += (along - railPos) * 0.2;
   }
 
   // Parallax (mouse only), banking into turns, pitch with scroll speed, idle drift
@@ -2011,14 +2344,14 @@ function frame() {
   // different depths shift against each other.
   const idle = reduceMotion ? 0 : 1 - flightSpeed;
   const D = camDist();
-  const ox = mouse.x * 1.8 + Math.sin(t * 0.31) * 0.25 * idle;
-  const oy = -mouse.y * 1.1 + Math.cos(t * 0.23) * 0.15 * idle;
+  const ox = mouse.x * 1.1 + Math.sin(t * 0.31) * 0.25 * idle;
+  const oy = -mouse.y * 0.7 + Math.cos(t * 0.23) * 0.15 * idle;
   camera.position.copy(base.p).addScaledVector(right, ox).addScaledVector(upV, oy);
   tmpE.set(-Math.atan(oy / D) + pitch, Math.atan(ox / D) - mouse.x * 0.012, bank);
   camera.quaternion.copy(base.q).multiply(tmpQ.setFromEuler(tmpE));
 
   // Widen the field of view a little mid-flight for a sense of speed.
-  const fov = BASE_FOV + 16 * flightSpeed;
+  const fov = BASE_FOV + 14 * flightSpeed;
   if (Math.abs(camera.fov - fov) > 0.01) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
@@ -2059,7 +2392,10 @@ function frame() {
     const bob = Math.sin(t * 1.2) * 0.08;
     for (const o of [C.core, C.w, C.ring1, C.ring2]) o.position.y = bob;
   }
-  icons.forEach((ic) => ic.userData.tick(dt, t));
+  // Miniatures animate only where they can be seen, and not at all for reduced motion.
+  if (!reduceMotion) {
+    for (const ic of icons) if (sections[ic.userData.owner].userData.alpha > 0.01) ic.userData.tick(dt);
+  }
 
   // Hover (mouse)
   const h = pointer.x < 2 ? pick(pointer) : null;
@@ -2102,9 +2438,35 @@ function frame() {
       E.bar.scale.x += (E.barTarget.w - E.bar.scale.x) * 0.15;
     }
     E.star.rotation.z += dt * 0.3;
-    const showHint = current === 0 && !transition && !menuOpen && !SHORT && sectionMetrics(0).max === 0;
-    const hintA = showHint ? 0.35 + 0.35 * Math.sin(t * 2.5) : 0;
-    E.hint.fillOpacity += (hintA - E.hint.fillOpacity) * 0.1;
+    if (E.nodes) {
+      E.marker.position.set(E.rail.position.x, railY(railPos), 0);
+      for (let i = 0; i < E.nodes.length; i++) {
+        const { node, num, name, entry } = E.nodes[i];
+        const active = i === current;
+        const lit = active || entry.h > 0.5;
+        name.fillOpacity += ((active ? 1 : entry.h) - name.fillOpacity) * 0.2;
+        num.color = active ? COL.mint : lit ? COL.text : COL.muted;
+        node.material.color.set(lit ? COL.mint : COL.muted);
+      }
+    }
+    // Bottom prompt: hidden while flying, otherwise says and does the next step.
+    const on = current >= 0 && !transition && !menuOpen;
+    if (on) {
+      const st = nextState();
+      const label = st === 'next' ? E.nextLabels.next[current + 1] : E.nextLabels[st];
+      if (E.next.text !== label) E.next.text = label;
+      E.nextDir = st === 'top' ? -1 : 1;
+    }
+    E.nextOn = on;
+    E.next.fillOpacity += ((on ? 0.85 : 0) - E.next.fillOpacity) * 0.12;
+    E.nextArrow.material.opacity = E.next.fillOpacity;
+    const dir = E.nextDir ?? 1;
+    const nw = textWidth(E.next, 120);
+    E.next.position.set(-10, E.nextY, 0);
+    // The chevron points the way and nudges in that direction.
+    E.nextArrow.scale.y = dir;
+    E.nextArrow.position.set(nw / 2 + 8, E.nextY - (reduceMotion ? 0 : dir * (1 + Math.sin(t * 3) * 2)), 0);
+    placeHit(E.nextHit, 0, E.nextY, nw + 64, 40);
   }
 
   renderer.render(scene, camera);

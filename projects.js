@@ -7,7 +7,7 @@
 //
 //   id    key under work.projects in the locale files
 //   kind  label shown above the title, from work.kinds in the locale files
-//   icon  card emblem: a star system from ICONS in main.js
+//   icon  the card's animated 3D miniature, from MINIS in main.js
 //   url   optional: makes the card clickable (opens in a new tab)
 //   email optional: instead of a url, clicking opens an email to us prefilled
 //         with work.projects.<id>.mailSubject / mailBody
@@ -19,16 +19,17 @@ export const CATEGORIES = [
   {
     id: 'games',
     projects: [
-      { id: 'riotCity', kind: 'roblox', icon: 'binary', email: true, link: 'betaAccess' },
-      { id: 'movingDay', kind: 'webGame', icon: 'giant' },
+      { id: 'riotCity', kind: 'roblox', icon: 'city', email: true, link: 'betaAccess' },
+      { id: 'rainbowDreamObby', kind: 'roblox', icon: 'obby' },
+      { id: 'movingDay', kind: 'webGame', icon: 'truck' },
     ],
   },
   {
     id: 'apps',
     projects: [
-      { id: 'canadaPaycheque', kind: 'android', icon: 'trio' },
-      { id: 'pianotes', kind: 'android', icon: 'ringed' },
-      { id: 'speedReader', kind: 'webApp', icon: 'outer' },
+      { id: 'canadaPaycheque', kind: 'android', icon: 'paycheque' },
+      { id: 'pianotes', kind: 'android', icon: 'piano' },
+      { id: 'speedReader', kind: 'webApp', icon: 'reader' },
     ],
   },
 ];
