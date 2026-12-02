@@ -3,6 +3,7 @@
 Landing page for Nordciel: a static site using three.js (loaded from a CDN), hosted on GitHub Pages.
 
 Run it locally: `npx serve .` or `python -m http.server`, then open http://localhost:8000.
+After changing a file, reload with Ctrl+F5: these servers let the browser keep old copies of the scripts.
 
 ## Deploying
 
@@ -13,23 +14,43 @@ The deploy workflow replaces `__BUILD__` with the commit id, so every update get
 visitors' browsers download the fresh files automatically. When you add a new JS, CSS or JSON file,
 reference it with `?v=__BUILD__` too. (Locally the placeholder stays as-is, which works fine.)
 
+## Getting around
+
+All in `main.js`. Every way of moving ends in `go(sectionIndex)`:
+
+- **Menu** at the top (a drop-down on phones and tablets).
+- **Waypoint rail** on the right of wide screens: one numbered node per section, click to fly there. A marker
+  travels along it with the camera (and part of the way to the next node as you scroll a long section), and the
+  name of the section you are in, or are pointing at, shows beside its number.
+- **Bottom prompt**: says what comes next and does it when clicked or tapped: *More below* (scrolls a screenful),
+  *Next · Work* (flies on), or *Back to start* on the last section (`nextState` / `onNext`).
+- **Keys**: `1`–`4` jump to a section, arrows and Page Up/Down step through, Home/End go to the ends.
+- **Wheel and swipe** scroll a section, then move on at its end.
+- **Back and Forward** in the browser: each section visited is a history entry (`#work`, `#services`, ...).
+- **Work filters**: chips beside the Work title show everything or one category (`setWorkFilter`). One category
+  usually fits on a screen without scrolling.
+
 ## Motion
 
 All in `main.js`:
 
 - **Flights** between sections follow a curved Bezier path (`go()`), with look-ahead, banking into turns
-  and a slightly wider field of view mid-flight. Layout always uses `BASE_FOV`, so the FOV change never
-  moves content; the HUD is rescaled each frame to stay the same size.
+  and a slightly wider field of view mid-flight. They take 1.1 to 1.7 seconds depending on the distance.
+  Layout always uses `BASE_FOV`, so the FOV change never moves content; the HUD is rescaled each frame to
+  stay the same size. Dust motes fixed in the world give the flight something to pass.
 - **Choreography**: the section you arrive at assembles from depth, top to bottom, with a scan line over
   each panel; the one you leave peels off towards the camera (`choreograph`). Clicks on a section wait
-  until it has settled.
+  until it has mostly settled. Changing the Work filter deals the cards in again, more briefly.
 - **Hover**: cards and buttons tilt towards the cursor with a glare (`tilt` on hit entries). Card text
-  and icons sit on layers above the glass.
-- **Card emblems** are small 3D star systems (`starSystem` / `ICONS`, one per card, chosen by
-  `WORK_ICONS` / `SERVICE_ICONS`). Hovering a card speeds its orbits up.
+  and miniatures sit on layers above the glass.
+- **Card miniatures** are small low-poly models (`mini` / `MINIS`), one per project and service, each with a
+  short loop that shows what the thing does: blocks of a city turning one by one, a hopper crossing an obby,
+  a truck on the road, coins stacking, piano keys playing, words flashing over a book. Hovering a card speeds
+  its miniature up. To add one, add an entry to `MINIS` and use its name as `icon` in `projects.js`.
 - **Camera**: orbit parallax around the content centre, pitch with scroll speed, gentle idle drift.
+- **Loading bar**: fills as the scene's text becomes ready, rather than looping.
 
-Visitors with *reduce motion* turned on get plain transitions with none of the above.
+Visitors with *reduce motion* turned on get plain transitions and still miniatures.
 
 - **Comet cursor** (`cursor.js`): on mouse/trackpad devices the pointer is a comet with a spark tail; it
   shows an orbit ring over clickable things and bursts on click. On touch screens it appears only while a
@@ -45,7 +66,7 @@ Projects are listed by category in `projects.js`. To add one:
    A new `kind`, `link` label or category needs its label under `work.kinds`, `work.links` or `work.categories`.
 3. Add a matching `<article>` to the Work section in `index.html` (the no-WebGL fallback).
 
-The 3D layout (rows, centring, scrolling) adapts to any number of categories and projects.
+The 3D layout (rows, centring, scrolling, filter chips) adapts to any number of categories and projects.
 
 ## Languages
 
