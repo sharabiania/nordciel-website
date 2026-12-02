@@ -8,11 +8,12 @@
     "home": "Accueil",
     "work": "Projets",
     "services": "Services",
+    "news": "Nouvelles",
     "contact": "Contact",
     "next": "Suite",
     "more": "La suite plus bas",
     "top": "Retour au début",
-    "keys": "Touches 1–4"
+    "keys": "Touches 1–{n}"
   },
   "home": {
     "eyebrow": "Studio logiciel canadien",
@@ -39,7 +40,8 @@
     },
     "links": {
       "googlePlay": "Disponible sur Google Play",
-      "betaAccess": "Demander l'accès à la bêta"
+      "betaAccess": "Demander l'accès à la bêta",
+      "playRoblox": "Jouer sur Roblox"
     },
     "projects": {
       "riotCity": {
@@ -52,7 +54,7 @@
       "rainbowDreamObby": {
         "title": "Rainbow Dream Obby",
         "body": "Un parcours d'obstacles pastel dans les nuages pour les jeunes joueurs : soixante courtes étapes dans six mondes, des animaux et des traînées scintillantes à collectionner, et une couronne au sommet.",
-        "status": "En développement"
+        "status": "Bêta"
       },
       "movingDay": {
         "title": "Moving Day",
@@ -92,6 +94,29 @@
         "body": "Des outils et des intégrations fiables, conçus autour du fonctionnement réel de votre entreprise."
       }
     ]
+  },
+  "news": {
+    "title": "Nouvelles",
+    "items": {
+      "rainbowDreamObbyBeta": {
+        "title": "Rainbow Dream Obby arrive en bêta",
+        "body": [
+          "Notre deuxième jeu Roblox est maintenant jouable. Rainbow Dream Obby est un parcours d'obstacles pastel dans les nuages pour les jeunes joueurs : soixante courtes étapes dans six mondes, de Cotton Candy Clouds au Dream Castle, où une couronne attend au sommet.",
+          "Tout y est pensé pour jouer en douceur. Chaque étape se termine par un point de contrôle, et toucher un obstacle vous ramène aussitôt sur votre plateforme, sans attente. Ramassez des étoiles pour obtenir des animaux et des traînées scintillantes, sur téléphone, tablette ou ordinateur. La progression est sauvegardée, et il n'y a aucun clavardage entre joueurs.",
+          "C'est une bêta, alors nous sommes à l'écoute : touchez le bouton de commentaires dans le jeu et dites-nous ce que vous en pensez."
+        ],
+        "alt": "Illustration de Rainbow Dream Obby : une fillette saute de plateforme en plateforme dans les nuages, sous un arc-en-ciel, vers un château rose."
+      },
+      "riotCityBeta": {
+        "title": "Riot City entre en bêta sur Roblox",
+        "body": [
+          "Riot City, notre premier jeu Roblox, est maintenant en bêta. C'est un jeu d'action urbaine à la troisième personne : l'Ordre a pris la ville, et vous la reprenez un secteur à la fois.",
+          "Taguez les murs et arrachez les affiches du régime pour retourner chaque secteur contre lui, faufilez-vous entre les Gardiens ou affrontez-les, puis prenez le Bastion d'assaut avant l'aube. Jouez en solo ou en escouade de cinq au maximum.",
+          "Toute personne qui joue pendant la bêta reçoit le badge Testeur de la bêta. Dites-nous quoi corriger dans la communauté Nordciel sur Roblox : c'est pendant la bêta que le jeu prend forme."
+        ],
+        "alt": "Illustration de Riot City : un partisan masqué lève une bombe de peinture dans une rue, la nuit, face à une rangée de boucliers antiémeute."
+      }
+    }
   },
   "contact": {
     "label": "Contact",

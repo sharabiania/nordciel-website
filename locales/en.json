@@ -8,11 +8,12 @@
     "home": "Home",
     "work": "Work",
     "services": "Services",
+    "news": "News",
     "contact": "Contact",
     "next": "Next",
     "more": "More below",
     "top": "Back to start",
-    "keys": "Keys 1–4"
+    "keys": "Keys 1–{n}"
   },
   "home": {
     "eyebrow": "Canadian software studio",
@@ -39,7 +40,8 @@
     },
     "links": {
       "googlePlay": "Get it on Google Play",
-      "betaAccess": "Request beta access"
+      "betaAccess": "Request beta access",
+      "playRoblox": "Play on Roblox"
     },
     "projects": {
       "riotCity": {
@@ -52,7 +54,7 @@
       "rainbowDreamObby": {
         "title": "Rainbow Dream Obby",
         "body": "A pastel obstacle course in the clouds for young players: sixty short stages across six worlds, pets and sparkly trails to collect, and a crown at the top.",
-        "status": "In development"
+        "status": "Beta"
       },
       "movingDay": {
         "title": "Moving Day",
@@ -92,6 +94,29 @@
         "body": "Reliable tools and integrations built around how your business actually works."
       }
     ]
+  },
+  "news": {
+    "title": "News",
+    "items": {
+      "rainbowDreamObbyBeta": {
+        "title": "Rainbow Dream Obby opens in beta",
+        "body": [
+          "Our second Roblox game is open to play. Rainbow Dream Obby is a pastel obstacle course in the clouds for young players: sixty short stages across six worlds, from Cotton Candy Clouds to the Dream Castle, where a crown waits at the top.",
+          "It is gentle by design. Every stage ends on a checkpoint, and touching an obstacle puts you straight back on your pad, with no waiting. Collect stars to spend on pets and sparkly trails, on a phone, a tablet or a computer. Progress is saved, and there is no chat between players.",
+          "It is a beta, so we are listening: tap the feedback button in the game and tell us how it plays."
+        ],
+        "alt": "Rainbow Dream Obby key art: a girl hops across pastel pads in the clouds, under a rainbow, towards a pink castle."
+      },
+      "riotCityBeta": {
+        "title": "Riot City enters beta on Roblox",
+        "body": [
+          "Riot City, our first Roblox game, is now in beta. It is a third-person street-action game: the Order has taken the city, and you take it back one block at a time.",
+          "Spray tags and tear down the regime's posters to turn each block against it, slip past the Wardens or stand and fight, then storm the Stronghold before dawn. Play alone or in a squad of up to five.",
+          "Everyone who plays during the beta earns the Beta tester badge. Tell us what to fix in the Nordciel community on Roblox: the beta is where the game takes shape."
+        ],
+        "alt": "Riot City key art: a masked partisan raises a spray can on a night street, facing a line of riot shields."
+      }
+    }
   },
   "contact": {
     "label": "Contact",

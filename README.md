@@ -24,7 +24,7 @@ All in `main.js`. Every way of moving ends in `go(sectionIndex)`:
   name of the section you are in, or are pointing at, shows beside its number.
 - **Bottom prompt**: says what comes next and does it when clicked or tapped: *More below* (scrolls a screenful),
   *Next · Work* (flies on), or *Back to start* on the last section (`nextState` / `onNext`).
-- **Keys**: `1`–`4` jump to a section, arrows and Page Up/Down step through, Home/End go to the ends.
+- **Keys**: `1`–`5` jump to a section, arrows and Page Up/Down step through, Home/End go to the ends.
 - **Wheel and swipe** scroll a section, then move on at its end.
 - **Back and Forward** in the browser: each section visited is a history entry (`#work`, `#services`, ...).
 - **Work filters**: chips beside the Work title show everything or one category (`setWorkFilter`). One category
@@ -67,6 +67,24 @@ Projects are listed by category in `projects.js`. To add one:
 3. Add a matching `<article>` to the Work section in `index.html` (the no-WebGL fallback).
 
 The 3D layout (rows, centring, scrolling, filter chips) adapts to any number of categories and projects.
+
+## News section
+
+News items are listed, newest first, in `news.js`. Each is a card as wide as the content: its picture, the date
+(written in the visitor's language), a headline, a few short paragraphs and a link. To add one:
+
+1. Put its picture in `news/`: 16:9, 1280 × 720, as a JPEG (the two there are about 140 KB each).
+2. Add an entry at the top of `news.js` (`id`, `date`, `image`, and optionally `url` plus `link`).
+3. Add `news.items.<id>` (`title`, `body` as a list of paragraphs, `alt` for the picture) to every
+   `locales/<lang>.json`. A new `link` label goes under `work.links`.
+4. Add a matching `<article>` to the News section in `index.html` (the no-WebGL fallback).
+
+The section scrolls when the items are taller than the screen. On wide screens the picture sits beside the
+words; on phones and upright tablets it sits above them (`NewsCard`, `buildNews` in `main.js`).
+
+To add a whole section, add its name to `SECTIONS`, a pose to `POSES` and a builder to `BUILDERS` in `main.js`,
+`nav.<name>` to the locales, and a link and a `<section>` to `index.html`. The menu, the waypoint rail, the number
+keys and the section numbers follow from `SECTIONS`.
 
 ## Languages
 

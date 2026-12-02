@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Text } from 'troika-three-text';
-import { initI18n, t as tr, getLang, setLang, onLangChange, LANGUAGES } from './i18n.js?v=__BUILD__';
+import { initI18n, t as tr, getLang, setLang, onLangChange, formatDate, LANGUAGES, BUILD } from './i18n.js?v=__BUILD__';
 import { email, openMail, SOCIALS } from './contact.js?v=__BUILD__';
 import { CATEGORIES } from './projects.js?v=__BUILD__';
+import { NEWS } from './news.js?v=__BUILD__';
 import { setCursorHover } from './cursor.js?v=__BUILD__';
 
 await initI18n();
@@ -17,8 +18,10 @@ const F_MED = `${FONTS}/space-grotesk@5.1.0/files/space-grotesk-latin-500-normal
 const F_BODY = `${FONTS}/inter@5.1.0/files/inter-latin-400-normal.woff`;
 
 const COL = { mint: 0x3df5b0, violet: 0x7b6cff, cyan: 0x2bd9ff, text: 0xe8ecff, muted: 0x9aa3c7, dark: 0x050816 };
-const SECTIONS = ['home', 'work', 'services', 'contact'];
+const SECTIONS = ['home', 'work', 'services', 'news', 'contact'];
 const navLabels = () => SECTIONS.map((s) => up(`nav.${s}`));
+/** A section's two-digit number, as shown above its title ("02"). */
+const secNum = (name) => String(SECTIONS.indexOf(name) + 1).padStart(2, '0');
 const YEAR = new Date().getFullYear();
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Phones and tablets get a lighter scene (fewer stars, lower pixel ratio, no glass refraction).
@@ -485,6 +488,65 @@ function Panel(w, h, o = {}) {
 
 const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
 function HitPlane() { return new THREE.Mesh(new THREE.PlaneGeometry(1, 1), hitMaterial); }
+
+const pictureFS = `
+  uniform sampler2D uMap; uniform vec2 uSize; uniform float uTime, uHover, uOpacity, uR, uScan, uLoaded, uAspect; uniform vec3 uA, uB; varying vec2 vUv;
+  float sdR(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+  void main() {
+    vec2 p = (vUv - 0.5) * uSize;
+    float d = sdR(p, uSize * 0.5, uR);
+    float aa = fwidth(d) * 1.2 + 1e-4;
+    float inside = 1.0 - smoothstep(-aa, aa, d);
+    // The picture covers the frame: whichever side is too long is cropped evenly.
+    float frame = uSize.x / uSize.y;
+    vec2 uv = vUv - 0.5;
+    if (frame > uAspect) uv.y *= uAspect / frame; else uv.x *= frame / uAspect;
+    vec3 g = mix(uA, uB, clamp(vUv.x + 0.25 * sin(uTime * 0.6 + vUv.y * 3.0), 0.0, 1.0));
+    vec3 waiting = vec3(0.04, 0.06, 0.15) + g * (0.07 + 0.03 * sin(uTime * 2.0 + vUv.x * 5.0));
+    vec3 col = mix(waiting, texture2D(uMap, uv + 0.5).rgb * (0.95 + 0.05 * uHover), uLoaded);
+    float edge = 1.0 - smoothstep(0.0, aa * 2.0 + 0.012, abs(d + 0.014));
+    col = mix(col, g * 1.4, edge * (0.3 + 0.5 * uHover));
+    // The same scan line as the panels, while the section assembles
+    float scanY = 1.15 - uScan * 1.3;
+    float band = exp(-pow((vUv.y - scanY) * 14.0, 2.0)) * step(0.001, uScan) * step(uScan, 0.999);
+    col = mix(col, g * 1.6, band * 0.7);
+    gl_FragColor = vec4(col, inside * uOpacity);
+  }`;
+
+// Pictures are loaded once and kept, so rebuilding a section (a resize, a
+// change of language) shows them again at once.
+const pictures = new Map();
+function loadPicture(src) {
+  if (!pictures.has(src)) {
+    pictures.set(src, new Promise((resolve) => {
+      new THREE.TextureLoader().load(new URL(`${src}?v=${BUILD}`, import.meta.url).href, (tex) => {
+        tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        resolve(tex);
+      }, undefined, () => resolve(null));
+    }));
+  }
+  return pictures.get(src);
+}
+
+/** A picture with rounded corners that covers a w × h frame. Until it has loaded (or if it can't), the frame is plain glass. */
+function Picture(src, w, h, o = {}) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: null }, uSize: { value: new THREE.Vector2(w, h) }, uTime,
+      uHover: { value: 0 }, uOpacity: { value: 1 }, uR: { value: o.radius ?? 0.2 }, uScan: { value: 0 },
+      uLoaded: { value: 0 }, uAspect: { value: 16 / 9 },
+      uA: { value: new THREE.Color(COL.mint) }, uB: { value: new THREE.Color(COL.violet) },
+    },
+    vertexShader: panelVS, fragmentShader: pictureFS, transparent: true, depthWrite: false,
+  });
+  loadPicture(src).then((tex) => {
+    if (!tex) return;
+    mat.uniforms.uMap.value = tex;
+    mat.uniforms.uAspect.value = tex.image.width / tex.image.height;
+    mat.uniforms.uLoaded.value = 1;
+  });
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+}
 
 const lineMat = (c) => new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0.95 });
 const edges = (geo, c) => new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineMat(c));
@@ -1079,7 +1141,8 @@ const POSES = {
   home: [0, 0, 0, 0],
   work: [28, 3, -26, -0.7],
   services: [-28, 6, -50, 0.7],
-  contact: [0, 9, -78, 0],
+  news: [28, 9, -76, -0.7],
+  contact: [0, 12, -104, 0],
 };
 const sections = {};
 for (const name of SECTIONS) {
@@ -1096,14 +1159,14 @@ for (const name of SECTIONS) {
 // something to fly past. The space in front of each section, where its
 // content is read, is kept clear.
 {
-  const N = LOW_POWER ? 500 : 1200;
+  const N = LOW_POWER ? 600 : 1450;
   const pos = new Float32Array(N * 3);
   const size = new Float32Array(N);
   const inverse = SECTIONS.map((name) => { sections[name].updateMatrixWorld(); return sections[name].matrixWorld.clone().invert(); });
   const p = new V3();
   const q = new V3();
   for (let i = 0; i < N;) {
-    p.set((Math.random() - 0.5) * 100, -24 + Math.random() * 52, 26 - Math.random() * 126);
+    p.set((Math.random() - 0.5) * 100, -24 + Math.random() * 55, 26 - Math.random() * 152);
     if (inverse.some((m) => { q.copy(p).applyMatrix4(m); return q.z > -14 && q.z < 22 && Math.abs(q.x) < 15 && q.y < 9 && q.y > -70; })) continue;
     p.toArray(pos, i * 3);
     size[i++] = 0.6 + Math.random() * 1.4;
@@ -1377,11 +1440,11 @@ function buildWork(g, m) {
   const fixed = (o) => { o.userData.fixed = true; g.add(o); };
   let y;
   if (desk) {
-    fixed(T(`02 / ${label.toUpperCase()}`, { font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, x: L, y: 4.9 }));
+    fixed(T(`${secNum('work')} / ${label.toUpperCase()}`, { font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, x: L, y: 4.9 }));
     fixed(T(label, { font: F_DISPLAY, size: 1.3, x: L, y: 4.5, glow: COL.cyan, glowA: 0.3 }));
     y = 2.75;
   } else {
-    fixed(T(`02 / ${label.toUpperCase()}`, { font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, x: L, y: 0 }));
+    fixed(T(`${secNum('work')} / ${label.toUpperCase()}`, { font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, x: L, y: 0 }));
     const hs = m === 'tablet' ? 1.2 : 1.05;
     fixed(T(label, { font: F_DISPLAY, size: hs, x: L, y: -0.42, glow: COL.cyan, glowA: 0.3, fit: M.W }));
     y = -0.42 - hs * 1.15 - 0.35;
@@ -1437,10 +1500,126 @@ function buildWork(g, m) {
   g.userData.bounds = { top: desk ? 5.2 : 0, bottom: y + M.gap, cx: 0 };
 }
 
+/** Sizes of a news card's parts. The line counts are estimates, made before the fonts load. */
+function newsMetrics(c, w, s, row) {
+  const inner = w - s.pad * 2;
+  const imgW = row ? Math.min(8.8, inner * 0.46) : inner;
+  const imgH = (imgW * 9) / 16;
+  const gap = row ? 0.6 : 0.5;
+  const textW = row ? inner - imgW - gap : inner;
+  const titleH = estLines(c.title, s.title, textW, 0.6) * s.title * 1.15;
+  const lines = c.body.reduce((n, p) => n + estLines(p, s.body, textW), 0) + c.body.length - 1;
+  const textH = s.num + 0.3 + titleH + 0.25 + lines * s.body * s.lh + (c.linkLabel ? 0.45 + s.footer : 0);
+  return { imgW, imgH, gap, textW, titleH, h: s.pad * 2 + (row ? Math.max(imgH, textH) : imgH + gap + textH) };
+}
+
+// A news item: its picture, then the date, the headline, the story and a link.
+// `row` puts the picture beside the words (wide screens) instead of above them.
+function NewsCard(o) {
+  const { w, s, row } = o;
+  const k = newsMetrics(o, w, s, row);
+  const h = k.h;
+  const g = new THREE.Group();
+  const p = Panel(w, h);
+  g.add(p);
+  const L = -w / 2 + s.pad;
+  const top = h / 2 - s.pad;
+  // Drawn after the glass and before the words, whichever way the card is tilted.
+  const pic = Picture(o.image, k.imgW, k.imgH);
+  // Beside the words it is centred on them, but stays near the top when they run much longer than it.
+  const drop = row ? Math.min((h - s.pad * 2 - k.imgH) / 2, 0.6) : 0;
+  pic.position.set(L + k.imgW / 2, top - drop - k.imgH / 2, 0.16);
+  pic.renderOrder = 1;
+  g.add(pic);
+  const x = row ? L + k.imgW + k.gap : L;
+  const words = (str, opts) => {
+    const t = T(str, { x, ...opts });
+    t.renderOrder = 2;
+    g.add(t);
+    return t;
+  };
+  let y = row ? top : top - k.imgH - k.gap;
+  words(o.date, { font: F_MED, size: s.num, color: COL.mint, ls: 0.25, y, z: 0.14, fit: k.textW });
+  y -= s.num + 0.3;
+  const story = words(o.body.join('\n\n'), { size: s.body, color: COL.muted, lh: s.lh, maxWidth: k.textW, y: y - k.titleH - 0.25, z: 0.08 });
+  // The story starts under the headline, however many lines the headline really takes.
+  const yTitle = y;
+  words(o.title, { font: F_DISPLAY, size: s.title, lh: 1.15, maxWidth: k.textW, y, z: 0.2, onSync: (t) => {
+    const b = t.textRenderInfo?.blockBounds;
+    if (b) story.position.y = yTitle - (b[3] - b[1]) - 0.25;
+  } });
+  if (o.linkLabel) {
+    const yF = -h / 2 + s.pad;
+    const arrow = linkArrow(s.footer * 0.85, COL.mint);
+    arrow.renderOrder = 2;
+    let lk = null;
+    const place = () => {
+      if (lk) arrow.position.set(x + textWidth(lk, o.linkLabel.length * s.footer * 0.8) + s.footer * 0.9, yF + lk.fontSize * 0.42, 0.14);
+    };
+    lk = words(o.linkLabel, { font: F_MED, size: s.footer, ls: 0.15, color: COL.mint, y: yF, ay: 'bottom', z: 0.14, fit: k.textW - s.footer * 2, onSync: place });
+    g.add(arrow);
+    place();
+  }
+  const e = addHit(p, o.owner, o.onClick, (v) => {
+    p.material.uniforms.uHover.value = v;
+    pic.material.uniforms.uHover.value = v;
+    g.position.z = v * 0.3;
+    g.scale.setScalar(1 + v * 0.01);
+  });
+  // A wide card leans less, or its ends would swing a long way.
+  e.tilt = { obj: g, panel: p, w, h, max: row ? 0.045 : 0.1 };
+  g.userData.h = h;
+  return g;
+}
+
+/**
+ * News: one card per item in news.js, newest first, each the full width of the
+ * content. More than a screenful scrolls, so the latest is what you land on.
+ */
+function buildNews(g, m) {
+  const label = tr('news.title');
+  const M = MODES[m];
+  const s = CARD_SZ[m];
+  const desk = m === 'desktop';
+  const W = desk ? 20.4 : M.W;
+  const L = -W / 2;
+  let y;
+  if (desk) {
+    g.add(T(`${secNum('news')} / ${label.toUpperCase()}`, { font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, x: L, y: 4.9 }));
+    g.add(T(label, { font: F_DISPLAY, size: 1.3, x: L, y: 4.5, glow: COL.cyan, glowA: 0.3 }));
+    y = 2.75;
+  } else {
+    g.add(T(`${secNum('news')} / ${label.toUpperCase()}`, { font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, x: L, y: 0 }));
+    const hs = m === 'tablet' ? 1.2 : 1.05;
+    g.add(T(label, { font: F_DISPLAY, size: hs, x: L, y: -0.42, glow: COL.cyan, glowA: 0.3, fit: W }));
+    y = -0.42 - hs * 1.15 - 0.4;
+  }
+  for (const n of NEWS) {
+    const key = `news.items.${n.id}`;
+    const card = NewsCard({
+      w: W, s, owner: 'news',
+      // Beside the words where there is the width for it (and on short screens, where a picture above would fill the screen).
+      row: desk || SHORT,
+      date: formatDate(n.date).toUpperCase(),
+      title: tr(`${key}.title`),
+      body: [].concat(tr(`${key}.body`)),
+      image: n.image,
+      linkLabel: n.url && n.link ? up(`work.links.${n.link}`) : null,
+      onClick: n.url ? openUrl(n.url) : undefined,
+    });
+    const holder = new THREE.Group();
+    holder.position.set(0, y - card.userData.h / 2, 0);
+    holder.add(card);
+    g.add(holder);
+    y -= card.userData.h + M.gap;
+  }
+  g.userData.bounds = { top: desk ? 5.2 : 0, bottom: y + M.gap, cx: 0 };
+}
+
 function buildContact(g, m) {
   const c = { ax: 'center', align: 'center' };
   if (m === 'desktop') {
-    g.add(T(`04 / ${up('contact.label')}`, { ...c, font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, y: 3.2 }));
+    g.add(T(`${secNum('contact')} / ${up('contact.label')}`, { ...c, font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, y: 3.2 }));
     g.add(T(tr('contact.title'), { ...c, font: F_DISPLAY, size: 1.5, y: 2.7, glow: COL.cyan, glowA: 0.35, fit: 16 }));
     g.add(T(tr('contact.lead'), { ...c, size: 0.34, color: COL.muted, y: 0.4, fit: 16 }));
     const b = Button(EMAIL_LABEL(), { w: 8, h: 1.3, size: 0.4, owner: 'contact', primary: true, onClick: mail });
@@ -1456,7 +1635,7 @@ function buildContact(g, m) {
   const tab = m === 'tablet';
   const CW = MODES[m].colW;
   let y = 0;
-  g.add(T(`04 / ${up('contact.label')}`, { ...c, font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, y }));
+  g.add(T(`${secNum('contact')} / ${up('contact.label')}`, { ...c, font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, y }));
   y -= 0.24 + 0.35;
   const ts = tab ? 1.3 : 0.95;
   g.add(T(tr('contact.title'), { ...c, font: F_DISPLAY, size: ts, maxWidth: CW, lh: 1.1, y, glow: COL.cyan, glowA: 0.35 }));
@@ -1483,7 +1662,8 @@ function buildContact(g, m) {
 const BUILDERS = {
   home: buildHome,
   work: buildWork,
-  services: (g, m) => buildCardsSection(g, 'services', '03', SERVICE_ICONS, m),
+  services: (g, m) => buildCardsSection(g, 'services', secNum('services'), SERVICE_ICONS, m),
+  news: buildNews,
   contact: buildContact,
 };
 
@@ -1735,7 +1915,7 @@ function buildHud(m) {
     });
     E.marker = flat(11, 11, COL.mint, 1, 1002);
     E.marker.rotation.z = Math.PI / 4;
-    E.keys = T(up('nav.keys'), { font: F_MED, size: 9, ls: 0.2, ax: 'right', ay: 'middle', hud: true, color: COL.muted });
+    E.keys = T(up('nav.keys', { n: SECTIONS.length }), { font: F_MED, size: 9, ls: 0.2, ax: 'right', ay: 'middle', hud: true, color: COL.muted });
     E.keys.fillOpacity = 0.75;
     hud.add(E.keys);
   }
@@ -1868,8 +2048,9 @@ function layoutHud() {
 
     // Drop-down menu panel under the toggle
     const pw = Math.min(hw - m * 2, 320);
-    const row = Math.min(Z.item * 2.5, (hh - 160) / 6);
-    const ph = 24 + row * 4 + 104;
+    const rows = E.items.length;
+    const row = Math.min(Z.item * 2.5, (hh - 160) / (rows + 2));
+    const ph = 24 + row * rows + 104;
     const pTop = top - 28;
     const pRight = right;
     if (!E.menuPanel || E.menuPanel.userData.w !== pw || E.menuPanel.userData.h !== ph) {
@@ -1888,7 +2069,7 @@ function layoutHud() {
       placeHit(hit, pRight - pw / 2, y, pw, row);
       t.userData.w = textWidth(t, LABELS[i].length * Z.item * 0.8);
     });
-    const yb = pTop - 24 - row * 4 - 26;
+    const yb = pTop - 24 - row * rows - 26;
     const pillW = Z.lang * 4.2;
     const pl = pRight - pw + 26 + pillW / 2;
     E.langPill.position.set(pl, yb, 0);
