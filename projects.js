@@ -20,7 +20,7 @@ export const CATEGORIES = [
     id: 'games',
     projects: [
       { id: 'riotCity', kind: 'roblox', icon: 'city', email: true, link: 'betaAccess' },
-      { id: 'rainbowDreamObby', kind: 'roblox', icon: 'obby' },
+      { id: 'rainbowDreamObby', kind: 'roblox', icon: 'obby', url: 'https://www.roblox.com/games/140676649673223', link: 'playRoblox' },
       { id: 'movingDay', kind: 'webGame', icon: 'truck' },
     ],
   },

@@ -24,7 +24,7 @@ All in `main.js`. Every way of moving ends in `go(sectionIndex)`:
   name of the section you are in, or are pointing at, shows beside its number.
 - **Bottom prompt**: says what comes next and does it when clicked or tapped: *More below* (scrolls a screenful),
   *Next · Work* (flies on), or *Back to start* on the last section (`nextState` / `onNext`).
-- **Keys**: `1`–`4` jump to a section, arrows and Page Up/Down step through, Home/End go to the ends.
+- **Keys**: `1`–`5` jump to a section, arrows and Page Up/Down step through, Home/End go to the ends.
 - **Wheel and swipe** scroll a section, then move on at its end.
 - **Back and Forward** in the browser: each section visited is a history entry (`#work`, `#services`, ...).
 - **Work filters**: chips beside the Work title show everything or one category (`setWorkFilter`). One category
@@ -45,7 +45,8 @@ All in `main.js`:
   and miniatures sit on layers above the glass.
 - **Card miniatures** are small low-poly models (`mini` / `MINIS`), one per project and service, each with a
   short loop that shows what the thing does: blocks of a city turning one by one, a hopper crossing an obby,
-  a truck on the road, coins stacking, piano keys playing, words flashing over a book. Hovering a card speeds
+  a truck on the road, coins stacking, piano keys playing, words flashing over a book, a compass needle settling
+  on north. Hovering a card speeds
   its miniature up. To add one, add an entry to `MINIS` and use its name as `icon` in `projects.js`.
 - **Camera**: orbit parallax around the content centre, pitch with scroll speed, gentle idle drift.
 - **Loading bar**: fills as the scene's text becomes ready, rather than looping.
@@ -68,6 +69,48 @@ Projects are listed by category in `projects.js`. To add one:
 
 The 3D layout (rows, centring, scrolling, filter chips) adapts to any number of categories and projects.
 
+## News section
+
+News items are listed, newest first, in `news.js`. Each is a card as wide as the content: its picture, the date
+(written in the visitor's language), a headline, a few short paragraphs and a link. To add one:
+
+1. Put its picture in `news/`: 16:9, 1280 × 720, as a JPEG (the two there are about 140 KB each).
+2. Add an entry at the top of `news.js` (`id`, `date`, `image`, and optionally `url` plus `link`).
+3. Add `news.items.<id>` (`title`, `body` as a list of paragraphs, `alt` for the picture) to every
+   `locales/<lang>.json`. A new `link` label goes under `work.links`.
+4. Add a matching `<article>` to the News section in `index.html` (the no-WebGL fallback), and put the new
+   item's title key in the teaser line of its hero.
+
+The section scrolls when the items are taller than the screen. On wide screens the picture sits beside the
+words; on phones and upright tablets it sits above them (`NewsCard`, `buildNews` in `main.js`).
+
+**Home teaser:** the newest item shows as a small pill under the buttons on the home screen (`Teaser`), which
+flies to the News section. It is labelled *New* for 60 days after the item's date (`NEW_FOR_DAYS`), then *News*.
+
+## Services section
+
+The services are the list `services.items` in the locale files (`title`, `body`), in the same order in every
+language. To add one: add it to each `locales/<lang>.json`, add its miniature's name to `SERVICE_ICONS` in
+`main.js` (same position in the list), and add an `<article>` to the Services section in `index.html`.
+On wide screens the services are two columns of wide cards (`WideCard`), so four fit on one screen.
+
+To add a whole section, add its name to `SECTIONS`, a pose to `POSES` and a builder to `BUILDERS` in `main.js`,
+`nav.<name>` to the locales, and a link and a `<section>` to `index.html`. The menu, the waypoint rail, the number
+keys and the section numbers follow from `SECTIONS`.
+
+## Careers page
+
+Open roles are on their own page, `careers.html`, a plain page like `privacy.html`. It is not a section of the
+3D site and not in the top menu: it is linked as *Careers* wherever *Privacy policy* is (the footer, the
+drop-down menu on phones and tablets, the Contact section, and the footers of the plain pages). In the 3D
+footer the link shows only where the line has room for it (`E.careersOn` in `layoutHud`).
+
+Each role is an `<article class="job">` in `careers.html`, with its words under `careers.jobs.<id>` in every
+`locales/<lang>.json` (`title`, `team`, `summary`, the lists `does` and `needs`, and `mailSubject` + `mailBody`
+for the *Apply* button, which opens an email). To add a role, copy an article, give it a new `id` (roles can
+be linked directly, as `careers.html#game-tester`) and add its words to the locales. To close one, delete its
+article and its words; also update `careers.metaDescription` and `careers.lead`, which name the roles.
+
 ## Languages
 
 Text lives in `locales/<lang>.json`. To add a language, copy `en.json`, translate it and add the
@@ -75,5 +118,14 @@ code to `LANGUAGES` in `i18n.js`.
 
 ## Contact details
 
-The email address is assembled at runtime in `contact.js` and never written in plain text,
-to keep it away from spam crawlers. Use `{email}` in locale strings and `data-email` on links.
+The email address is kept away from spam crawlers. It is never written in the HTML, the scripts or the locale
+files (not even as `name [at] domain`, which crawlers know how to read): `contact.js` assembles it from character
+codes when it is needed. And it is not written into a page once the scripts have run, so a crawler that runs
+scripts does not find it either:
+
+- The 3D site draws the address on its canvas, which holds no text to read.
+- `<a data-email>` opens the visitor's mail app when pressed. Give it a label (`data-i18n`), not the address.
+- `<button data-email-reveal>` is replaced by the address when a visitor presses it, for people with no mail app.
+
+Both controls ignore clicks made by a script. Locale strings have no `{email}` placeholder: put a reveal button
+beside the sentence instead. Do not type the address into a page, a locale file or a comment.

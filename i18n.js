@@ -4,13 +4,15 @@
 // Language choice order: ?lang= in the URL > saved preference > browser language > English.
 // English is always loaded as the base, so a key missing in another language falls back to it.
 
-import { email, applyEmailLinks } from './contact.js?v=__BUILD__';
+import { applyEmailLinks } from './contact.js?v=__BUILD__';
 
 // __BUILD__ is replaced with the commit id on deploy (see .github/workflows/deploy.yml),
 // so browsers fetch fresh files after every update instead of using a stale cache.
 export const BUILD = '__BUILD__';
 
 export const LANGUAGES = { en: 'English', fr: 'Français' };
+// How each language writes dates.
+const LOCALES = { en: 'en-CA', fr: 'fr-CA' };
 const DEFAULT = 'en';
 const STORAGE_KEY = 'nordciel.lang';
 
@@ -51,7 +53,7 @@ export function t(key, params) {
   if (v === undefined) v = lookup(base, key);
   if (v === undefined) return key;
   if (typeof v === 'string') {
-    const all = { email: email(), year: new Date().getFullYear(), ...params };
+    const all = { year: new Date().getFullYear(), ...params };
     v = v.replace(/\{(\w+)\}/g, (m, k) => (k in all ? all[k] : m));
   }
   return v;
@@ -59,7 +61,13 @@ export function t(key, params) {
 
 export function getLang() { return lang; }
 
-/** Fill [data-i18n] text and [data-i18n-attr="attr:key;attr2:key2"] attributes. */
+/** A YYYY-MM-DD date written out in the current language, e.g. "December 2, 2026". */
+export function formatDate(iso) {
+  return new Intl.DateTimeFormat(LOCALES[lang] || LOCALES[DEFAULT], { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
+    .format(new Date(`${iso}T00:00:00Z`));
+}
+
+/** Fill [data-i18n] text, [data-i18n-attr="attr:key;attr2:key2"] attributes and <time data-i18n-date> dates. */
 export function applyDom(root = document) {
   document.documentElement.lang = lang;
   root.querySelectorAll('[data-i18n]').forEach((el) => {
@@ -70,6 +78,9 @@ export function applyDom(root = document) {
       const [attr, key] = pair.split(':').map((s) => s.trim());
       if (attr && key) el.setAttribute(attr, t(key));
     });
+  });
+  root.querySelectorAll('time[data-i18n-date]').forEach((el) => {
+    el.textContent = formatDate(el.getAttribute('datetime'));
   });
   root.querySelectorAll('[data-lang-switch]').forEach((el) => {
     const other = Object.keys(LANGUAGES).find((l) => l !== lang);

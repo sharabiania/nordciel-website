@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Text } from 'troika-three-text';
-import { initI18n, t as tr, getLang, setLang, onLangChange, LANGUAGES } from './i18n.js?v=__BUILD__';
+import { initI18n, t as tr, getLang, setLang, onLangChange, formatDate, LANGUAGES, BUILD } from './i18n.js?v=__BUILD__';
 import { email, openMail, SOCIALS } from './contact.js?v=__BUILD__';
 import { CATEGORIES } from './projects.js?v=__BUILD__';
+import { NEWS } from './news.js?v=__BUILD__';
 import { setCursorHover } from './cursor.js?v=__BUILD__';
 
 await initI18n();
@@ -17,8 +18,10 @@ const F_MED = `${FONTS}/space-grotesk@5.1.0/files/space-grotesk-latin-500-normal
 const F_BODY = `${FONTS}/inter@5.1.0/files/inter-latin-400-normal.woff`;
 
 const COL = { mint: 0x3df5b0, violet: 0x7b6cff, cyan: 0x2bd9ff, text: 0xe8ecff, muted: 0x9aa3c7, dark: 0x050816 };
-const SECTIONS = ['home', 'work', 'services', 'contact'];
+const SECTIONS = ['home', 'work', 'news', 'services', 'contact'];
 const navLabels = () => SECTIONS.map((s) => up(`nav.${s}`));
+/** A section's two-digit number, as shown above its title ("02"). */
+const secNum = (name) => String(SECTIONS.indexOf(name) + 1).padStart(2, '0');
 const YEAR = new Date().getFullYear();
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Phones and tablets get a lighter scene (fewer stars, lower pixel ratio, no glass refraction).
@@ -382,6 +385,7 @@ function T(str, o = {}) {
   t.lineHeight = o.lh || 1.2;
   t.letterSpacing = o.ls || 0;
   if (o.maxWidth) t.maxWidth = o.maxWidth;
+  if (o.colorRanges) t.colorRanges = o.colorRanges; // { index of the first character: colour }
   if (o.glow != null) {
     t.outlineWidth = 0;
     t.outlineBlur = t.fontSize * 0.5;
@@ -485,6 +489,65 @@ function Panel(w, h, o = {}) {
 
 const hitMaterial = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
 function HitPlane() { return new THREE.Mesh(new THREE.PlaneGeometry(1, 1), hitMaterial); }
+
+const pictureFS = `
+  uniform sampler2D uMap; uniform vec2 uSize; uniform float uTime, uHover, uOpacity, uR, uScan, uLoaded, uAspect; uniform vec3 uA, uB; varying vec2 vUv;
+  float sdR(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }
+  void main() {
+    vec2 p = (vUv - 0.5) * uSize;
+    float d = sdR(p, uSize * 0.5, uR);
+    float aa = fwidth(d) * 1.2 + 1e-4;
+    float inside = 1.0 - smoothstep(-aa, aa, d);
+    // The picture covers the frame: whichever side is too long is cropped evenly.
+    float frame = uSize.x / uSize.y;
+    vec2 uv = vUv - 0.5;
+    if (frame > uAspect) uv.y *= uAspect / frame; else uv.x *= frame / uAspect;
+    vec3 g = mix(uA, uB, clamp(vUv.x + 0.25 * sin(uTime * 0.6 + vUv.y * 3.0), 0.0, 1.0));
+    vec3 waiting = vec3(0.04, 0.06, 0.15) + g * (0.07 + 0.03 * sin(uTime * 2.0 + vUv.x * 5.0));
+    vec3 col = mix(waiting, texture2D(uMap, uv + 0.5).rgb * (0.95 + 0.05 * uHover), uLoaded);
+    float edge = 1.0 - smoothstep(0.0, aa * 2.0 + 0.012, abs(d + 0.014));
+    col = mix(col, g * 1.4, edge * (0.3 + 0.5 * uHover));
+    // The same scan line as the panels, while the section assembles
+    float scanY = 1.15 - uScan * 1.3;
+    float band = exp(-pow((vUv.y - scanY) * 14.0, 2.0)) * step(0.001, uScan) * step(uScan, 0.999);
+    col = mix(col, g * 1.6, band * 0.7);
+    gl_FragColor = vec4(col, inside * uOpacity);
+  }`;
+
+// Pictures are loaded once and kept, so rebuilding a section (a resize, a
+// change of language) shows them again at once.
+const pictures = new Map();
+function loadPicture(src) {
+  if (!pictures.has(src)) {
+    pictures.set(src, new Promise((resolve) => {
+      new THREE.TextureLoader().load(new URL(`${src}?v=${BUILD}`, import.meta.url).href, (tex) => {
+        tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        resolve(tex);
+      }, undefined, () => resolve(null));
+    }));
+  }
+  return pictures.get(src);
+}
+
+/** A picture with rounded corners that covers a w × h frame. Until it has loaded (or if it can't), the frame is plain glass. */
+function Picture(src, w, h, o = {}) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: null }, uSize: { value: new THREE.Vector2(w, h) }, uTime,
+      uHover: { value: 0 }, uOpacity: { value: 1 }, uR: { value: o.radius ?? 0.2 }, uScan: { value: 0 },
+      uLoaded: { value: 0 }, uAspect: { value: 16 / 9 },
+      uA: { value: new THREE.Color(COL.mint) }, uB: { value: new THREE.Color(COL.violet) },
+    },
+    vertexShader: panelVS, fragmentShader: pictureFS, transparent: true, depthWrite: false,
+  });
+  loadPicture(src).then((tex) => {
+    if (!tex) return;
+    mat.uniforms.uMap.value = tex;
+    mat.uniforms.uAspect.value = tex.image.width / tex.image.height;
+    mat.uniforms.uLoaded.value = 1;
+  });
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+}
 
 const lineMat = (c) => new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0.95 });
 const edges = (geo, c) => new THREE.LineSegments(new THREE.EdgesGeometry(geo), lineMat(c));
@@ -815,6 +878,37 @@ const MINIS = {
       c.rotation.z = -b.rotation.z * (4 / 3) + A * (7 / 3) + (5 * Math.PI) / 6;
     });
   }, { glow: COL.cyan, tilt: 0.2, sway: 0.35 }),
+
+  // Consulting: a compass. The needle is knocked off course, swings, and settles on north.
+  compass: () => mini((g, tick) => {
+    const dial = at(new THREE.Group(), 0, 0.04, 0);
+    const back = cyl(0.36, 0.05, TINT.ink, 0, 0, 0, 24);
+    back.rotation.x = Math.PI / 2;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.028, 6, 32), matte(COL.cyan, 0.5));
+    const marks = [0, 1, 2, 3].map((i) => {
+      const a = (i * Math.PI) / 2;
+      const m = box(0.03, 0.08, 0.02, i ? TINT.paper : COL.mint, Math.sin(a) * 0.27, Math.cos(a) * 0.27, 0.035, 0.5);
+      m.rotation.z = -a;
+      return m;
+    });
+    const half = (c, up) => {
+      const m = at(new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.23, 4), matte(c, 0.6)), 0, up * 0.115, 0);
+      m.rotation.z = up > 0 ? 0 : Math.PI;
+      return m;
+    };
+    const needle = at(new THREE.Group(), 0, 0, 0.06);
+    needle.scale.z = 0.4;
+    needle.add(half(COL.mint, 1), half(TINT.paper, -1));
+    dial.add(back, rim, ...marks, needle, orb(0.035, COL.cyan, 0, 0, 0.075, 0.8));
+    g.add(dial, box(0.3, 0.06, 0.16, TINT.slate, 0, FLOOR + 0.03, 0));
+    const north = marks[0].material;
+    tick((t) => {
+      const p = t % 3.6;
+      const a = (Math.floor(t / 3.6) % 2 ? -1 : 1) * 2.6 * Math.exp(-1.9 * p) * Math.sin(6.5 * p);
+      needle.rotation.z = a;
+      north.emissiveIntensity = 0.3 + 0.9 * (1 - Math.min(1, Math.abs(a) * 4)); // north lights up once it is found
+    });
+  }, { glow: COL.mint, tilt: 0.2, sway: 0.45 }),
 };
 
 /** Rounded-square outline shared by the social glyphs. */
@@ -899,6 +993,7 @@ function addHit(mesh, owner, onClick, apply, enabled) {
 const mail = openMail;
 const openUrl = (url) => () => window.open(url, '_blank', 'noopener');
 const goPrivacy = () => { location.href = `privacy.html${location.search}`; };
+const goCareers = () => { location.href = `careers.html${location.search}`; };
 const EMAIL_LABEL = () => email().toUpperCase();
 
 // Buttons are an outer group (positioned by layouts, animated by the section
@@ -1031,6 +1126,48 @@ function Card(o) {
   return g;
 }
 
+/** Sizes of a wide card's parts: the miniature's stage on the left, the words on the right. */
+function wideCardMetrics(c, w, s) {
+  const stageW = s.stage * 1.25;
+  const x = -w / 2 + s.pad + stageW + 0.3;
+  const inner = w / 2 - s.pad - x;
+  const textH = s.num + 0.3 + s.title * 1.15 + 0.2 + estLines(c.body, s.body, inner) * s.body * s.lh;
+  return { stageW, x, inner, textH, h: s.pad * 2 + Math.max(s.stage, textH) };
+}
+
+// A card laid on its side: the miniature beside its number, title and
+// description. Used where there is the width for it (it has no footer).
+function WideCard(o) {
+  const { w, s } = o;
+  const k = wideCardMetrics(o, w, s);
+  const h = o.h ?? k.h;
+  const g = new THREE.Group();
+  const p = Panel(w, h);
+  g.add(p);
+  const model = (MINIS[o.icon] ?? MINIS.gears)();
+  const ms = s.stage / 1.15;
+  model.scale.setScalar(ms);
+  model.position.set(-w / 2 + s.pad + k.stageW / 2 + 0.15, 0.12 * ms, 0.5); // a little in from the edge, as it stands proud of the glass
+  model.userData.owner = o.owner;
+  icons.push(model);
+  g.add(model);
+  let y = k.textH / 2;
+  g.add(T(o.num, { font: F_MED, size: s.num, color: COL.mint, ls: 0.25, x: k.x, y, z: 0.14, fit: k.inner }));
+  y -= s.num + 0.3;
+  g.add(T(o.title, { font: F_DISPLAY, size: s.title, x: k.x, y, z: 0.2, fit: k.inner }));
+  y -= s.title * 1.15 + 0.2;
+  g.add(T(o.body, { size: s.body, color: COL.muted, lh: s.lh, maxWidth: k.inner, x: k.x, y, z: 0.08 }));
+  const e = addHit(p, o.owner, o.onClick, (v) => {
+    p.material.uniforms.uHover.value = v;
+    g.position.z = v * 0.3;
+    g.scale.setScalar(1 + v * 0.015);
+    model.userData.spin = 1 + v * 1.6;
+  });
+  e.tilt = { obj: g, panel: p, w, h, max: 0.1 };
+  g.userData.h = h;
+  return g;
+}
+
 function disposeTree(root) {
   root.traverse((o) => {
     if (o instanceof Text) { o.dispose(); return; }
@@ -1066,7 +1203,7 @@ function scaleFor(m) {
   if (m === 'tablet') {
     const byWidth = (innerWidth - 80) / MODES.tablet.W;
     // Landscape phones: also fit the home screen's height so it shows in full.
-    const byHeight = innerHeight < 500 ? (innerHeight - 92) / 7.1 : Infinity;
+    const byHeight = innerHeight < 500 ? (innerHeight - 92) / 7.5 : Infinity;
     return clamp(Math.min(byWidth, byHeight), 38, 75);
   }
   return clamp((innerWidth - 36) / MODES.phone.W, 38, 72);
@@ -1078,8 +1215,9 @@ function scaleFor(m) {
 const POSES = {
   home: [0, 0, 0, 0],
   work: [28, 3, -26, -0.7],
-  services: [-28, 6, -50, 0.7],
-  contact: [0, 9, -78, 0],
+  news: [-28, 6, -50, 0.7],
+  services: [28, 9, -76, -0.7],
+  contact: [0, 12, -104, 0],
 };
 const sections = {};
 for (const name of SECTIONS) {
@@ -1096,14 +1234,14 @@ for (const name of SECTIONS) {
 // something to fly past. The space in front of each section, where its
 // content is read, is kept clear.
 {
-  const N = LOW_POWER ? 500 : 1200;
+  const N = LOW_POWER ? 600 : 1450;
   const pos = new Float32Array(N * 3);
   const size = new Float32Array(N);
   const inverse = SECTIONS.map((name) => { sections[name].updateMatrixWorld(); return sections[name].matrixWorld.clone().invert(); });
   const p = new V3();
   const q = new V3();
   for (let i = 0; i < N;) {
-    p.set((Math.random() - 0.5) * 100, -24 + Math.random() * 52, 26 - Math.random() * 126);
+    p.set((Math.random() - 0.5) * 100, -24 + Math.random() * 55, 26 - Math.random() * 152);
     if (inverse.some((m) => { q.copy(p).applyMatrix4(m); return q.z > -14 && q.z < 22 && Math.abs(q.x) < 15 && q.y < 9 && q.y > -70; })) continue;
     p.toArray(pos, i * 3);
     size[i++] = 0.6 + Math.random() * 1.4;
@@ -1159,7 +1297,7 @@ function makeCrystal() {
 
 // Visual config per card; the words come from the locale files (same order).
 // Work cards are configured per project in projects.js.
-const SERVICE_ICONS = ['devices', 'joystick', 'gears'];
+const SERVICE_ICONS = ['devices', 'joystick', 'gears', 'compass'];
 /** Translation for an optional key, or null when no locale defines it. */
 const optional = (key) => { const v = tr(key); return v === key ? null : v; };
 const projectCards = (cat) => cat.projects.map((p) => {
@@ -1195,6 +1333,55 @@ function Phonetic(o) {
   return T(tr('home.phonetic'), { color: COL.muted, ls: 0.06, ...o });
 }
 
+// For this many days the home teaser calls the newest news item "New"; after that, just "News".
+const NEW_FOR_DAYS = 60;
+
+/**
+ * Home teaser: the newest item in news.js as a slim pill that flies to the
+ * News section. The pill is sized to its words once they have been measured.
+ * o: { size, h, maxW, center (the pill is centred on its position instead of starting there), owner }
+ */
+function Teaser(o) {
+  const n = NEWS[0];
+  if (!n) return null;
+  const fresh = Date.now() - Date.parse(n.date) < NEW_FOR_DAYS * 864e5;
+  const tag = up(fresh ? 'news.new' : 'nav.news');
+  const label = `${tag}  ·  ${tr(`news.items.${n.id}.title`)}`;
+  const { size, h } = o;
+  const pad = h * 0.6;
+  const cv = size * 0.32; // half the chevron's height
+  const tail = size * 0.7 + cv; // the gap before the chevron, and the chevron
+  const maxText = o.maxW - pad * 2 - tail;
+  const w0 = Math.min(o.maxW, label.length * size * 0.56 + pad * 2 + tail);
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  g.add(body);
+  const p = Panel(w0, h, { radius: h / 2, fill: 0.16 });
+  const chev = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(-cv / 2, cv, 0), new V3(cv / 2, 0, 0), new V3(-cv / 2, -cv, 0)]),
+    new THREE.LineBasicMaterial({ color: COL.mint, transparent: true, opacity: 1 }));
+  let chevX = 0;
+  const place = (t) => {
+    const w = Math.min(maxText, textWidth(t, w0 - pad * 2 - tail)) + pad * 2 + tail;
+    const left = o.center ? -w / 2 : 0;
+    p.scale.x = w / w0;
+    p.material.uniforms.uSize.value.x = w;
+    p.position.x = left + w / 2;
+    t.position.x = left + pad;
+    chevX = left + w - pad - cv / 2;
+    chev.position.set(chevX, 0, 0.05);
+  };
+  const t = T(label, { font: F_MED, size, ay: 'middle', z: 0.05, fit: maxText, onSync: place,
+    colorRanges: { 0: COL.mint, [tag.length]: COL.text } });
+  body.add(p, t, chev);
+  place(t);
+  addHit(p, o.owner, () => go(SECTIONS.indexOf('news')), (v) => {
+    p.material.uniforms.uHover.value = v;
+    body.position.z = v * 0.2;
+    chev.position.x = chevX + v * size * 0.4;
+  });
+  return g;
+}
+
 function buildHome(g, m) {
   crystal = makeCrystal();
   g.add(crystal);
@@ -1211,8 +1398,13 @@ function buildHome(g, m) {
     const b2 = Button(EMAIL_LABEL(), { w: 5.4, owner: 'home', onClick: mail });
     b2.position.set(L + 4.5 + 2.7, -3.9, 0);
     g.add(b1, b2);
+    const teaser = Teaser({ size: 0.21, h: 0.62, maxW: 10, owner: 'home' });
+    if (teaser) {
+      teaser.position.set(L, -4.98, 0);
+      g.add(teaser);
+    }
     crystal.position.set(6.0, 0, 0); // clear of the waypoint rail on narrower windows
-    g.userData.bounds = { top: 4.1, bottom: -4.5, cx: -0.6 };
+    g.userData.bounds = { top: 4.1, bottom: teaser ? -5.45 : -4.5, cx: -0.6 };
     return;
   }
   if (m === 'tablet' && SHORT) {
@@ -1238,6 +1430,13 @@ function buildHome(g, m) {
     b2.position.set(L + 3.6 + 0.3 + 2.2, y - 0.45, 0);
     g.add(b1, b2);
     y -= 0.9;
+    const teaser = Teaser({ size: 0.2, h: 0.58, maxW: CW, owner: 'home' });
+    if (teaser) {
+      y -= 0.26;
+      teaser.position.set(L, y - 0.29, 0);
+      g.add(teaser);
+      y -= 0.58;
+    }
     crystal.scale.setScalar(0.55);
     crystal.position.set(4.4, y / 2, -0.5);
     g.userData.bounds = { top: 0, bottom: y, cx: 0 };
@@ -1279,6 +1478,14 @@ function buildHome(g, m) {
   b2.position.set(0, y - bh / 2, 0);
   y -= bh;
   column.push(b1, b2);
+  const th = tab ? 0.74 : 0.7;
+  const teaser = Teaser({ size: tab ? 0.25 : 0.23, h: th, maxW: CW, center: true, owner: 'home' });
+  if (teaser) {
+    y -= 0.3;
+    teaser.position.set(0, y - th / 2, 0);
+    y -= th;
+    column.push(teaser);
+  }
   const room = (innerHeight - HUD_TOP - HUD_BOTTOM) / S + y - 0.3;
   const cs = clamp(room / 6.6, 0.26, tab ? 0.62 : 0.46);
   crystal.scale.setScalar(cs);
@@ -1299,15 +1506,25 @@ function buildCardsSection(g, name, num, icns, m) {
   if (m === 'desktop') {
     g.add(T(`${num} / ${label.toUpperCase()}`, { font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, x: -10.2, y: 4.9 }));
     g.add(T(label, { font: F_DISPLAY, size: 1.3, x: -10.2, y: 4.5, glow: COL.cyan, glowA: 0.3 }));
-    const h = Math.max(4.4, ...list.map((c) => cardHeight(c, M.cardW, s)));
-    list.forEach((c, i) => {
-      const holder = new THREE.Group();
-      holder.position.set((i - 1) * (M.cardW + M.gap), -0.8, 0);
-      holder.rotation.y = (1 - i) * 0.08;
-      holder.add(Card({ ...c, owner: name, w: M.cardW, h, s }));
-      g.add(holder);
-    });
-    g.userData.bounds = { top: 5.2, bottom: -0.8 - h / 2, cx: 0 };
+    // Two columns of wide cards, so four of them fit on one screen. A last odd one is centred.
+    const w = (20.4 - M.gap) / 2;
+    const h = Math.max(...list.map((c) => wideCardMetrics(c, w, s).h));
+    const step = w + M.gap;
+    let y = 2.75;
+    for (let r = 0; r < list.length; r += 2) {
+      const row = list.slice(r, r + 2);
+      const x0 = -((row.length - 1) * step) / 2;
+      row.forEach((c, k) => {
+        const holder = new THREE.Group();
+        const cx = x0 + k * step;
+        holder.position.set(cx, y - h / 2, 0);
+        holder.rotation.y = -(cx / step) * 0.08; // curved gently around the viewer
+        holder.add(WideCard({ ...c, owner: name, w, h, s }));
+        g.add(holder);
+      });
+      y -= h + M.gap;
+    }
+    g.userData.bounds = { top: 5.2, bottom: y + M.gap, cx: 0 };
     return;
   }
   const L = -M.W / 2;
@@ -1377,11 +1594,11 @@ function buildWork(g, m) {
   const fixed = (o) => { o.userData.fixed = true; g.add(o); };
   let y;
   if (desk) {
-    fixed(T(`02 / ${label.toUpperCase()}`, { font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, x: L, y: 4.9 }));
+    fixed(T(`${secNum('work')} / ${label.toUpperCase()}`, { font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, x: L, y: 4.9 }));
     fixed(T(label, { font: F_DISPLAY, size: 1.3, x: L, y: 4.5, glow: COL.cyan, glowA: 0.3 }));
     y = 2.75;
   } else {
-    fixed(T(`02 / ${label.toUpperCase()}`, { font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, x: L, y: 0 }));
+    fixed(T(`${secNum('work')} / ${label.toUpperCase()}`, { font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, x: L, y: 0 }));
     const hs = m === 'tablet' ? 1.2 : 1.05;
     fixed(T(label, { font: F_DISPLAY, size: hs, x: L, y: -0.42, glow: COL.cyan, glowA: 0.3, fit: M.W }));
     y = -0.42 - hs * 1.15 - 0.35;
@@ -1437,26 +1654,144 @@ function buildWork(g, m) {
   g.userData.bounds = { top: desk ? 5.2 : 0, bottom: y + M.gap, cx: 0 };
 }
 
+/** Sizes of a news card's parts. The line counts are estimates, made before the fonts load. */
+function newsMetrics(c, w, s, row) {
+  const inner = w - s.pad * 2;
+  const imgW = row ? Math.min(8.8, inner * 0.46) : inner;
+  const imgH = (imgW * 9) / 16;
+  const gap = row ? 0.6 : 0.5;
+  const textW = row ? inner - imgW - gap : inner;
+  const titleH = estLines(c.title, s.title, textW, 0.6) * s.title * 1.15;
+  const lines = c.body.reduce((n, p) => n + estLines(p, s.body, textW), 0) + c.body.length - 1;
+  const textH = s.num + 0.3 + titleH + 0.25 + lines * s.body * s.lh + (c.linkLabel ? 0.45 + s.footer : 0);
+  return { imgW, imgH, gap, textW, titleH, h: s.pad * 2 + (row ? Math.max(imgH, textH) : imgH + gap + textH) };
+}
+
+// A news item: its picture, then the date, the headline, the story and a link.
+// `row` puts the picture beside the words (wide screens) instead of above them.
+function NewsCard(o) {
+  const { w, s, row } = o;
+  const k = newsMetrics(o, w, s, row);
+  const h = k.h;
+  const g = new THREE.Group();
+  const p = Panel(w, h);
+  g.add(p);
+  const L = -w / 2 + s.pad;
+  const top = h / 2 - s.pad;
+  // Drawn after the glass and before the words, whichever way the card is tilted.
+  const pic = Picture(o.image, k.imgW, k.imgH);
+  // Beside the words it is centred on them, but stays near the top when they run much longer than it.
+  const drop = row ? Math.min((h - s.pad * 2 - k.imgH) / 2, 0.6) : 0;
+  pic.position.set(L + k.imgW / 2, top - drop - k.imgH / 2, 0.16);
+  pic.renderOrder = 1;
+  g.add(pic);
+  const x = row ? L + k.imgW + k.gap : L;
+  const words = (str, opts) => {
+    const t = T(str, { x, ...opts });
+    t.renderOrder = 2;
+    g.add(t);
+    return t;
+  };
+  let y = row ? top : top - k.imgH - k.gap;
+  words(o.date, { font: F_MED, size: s.num, color: COL.mint, ls: 0.25, y, z: 0.14, fit: k.textW });
+  y -= s.num + 0.3;
+  const story = words(o.body.join('\n\n'), { size: s.body, color: COL.muted, lh: s.lh, maxWidth: k.textW, y: y - k.titleH - 0.25, z: 0.08 });
+  // The story starts under the headline, however many lines the headline really takes.
+  const yTitle = y;
+  words(o.title, { font: F_DISPLAY, size: s.title, lh: 1.15, maxWidth: k.textW, y, z: 0.2, onSync: (t) => {
+    const b = t.textRenderInfo?.blockBounds;
+    if (b) story.position.y = yTitle - (b[3] - b[1]) - 0.25;
+  } });
+  if (o.linkLabel) {
+    const yF = -h / 2 + s.pad;
+    const arrow = linkArrow(s.footer * 0.85, COL.mint);
+    arrow.renderOrder = 2;
+    let lk = null;
+    const place = () => {
+      if (lk) arrow.position.set(x + textWidth(lk, o.linkLabel.length * s.footer * 0.8) + s.footer * 0.9, yF + lk.fontSize * 0.42, 0.14);
+    };
+    lk = words(o.linkLabel, { font: F_MED, size: s.footer, ls: 0.15, color: COL.mint, y: yF, ay: 'bottom', z: 0.14, fit: k.textW - s.footer * 2, onSync: place });
+    g.add(arrow);
+    place();
+  }
+  const e = addHit(p, o.owner, o.onClick, (v) => {
+    p.material.uniforms.uHover.value = v;
+    pic.material.uniforms.uHover.value = v;
+    g.position.z = v * 0.3;
+    g.scale.setScalar(1 + v * 0.01);
+  });
+  // A wide card leans less, or its ends would swing a long way.
+  e.tilt = { obj: g, panel: p, w, h, max: row ? 0.045 : 0.1 };
+  g.userData.h = h;
+  return g;
+}
+
+/**
+ * News: one card per item in news.js, newest first, each the full width of the
+ * content. More than a screenful scrolls, so the latest is what you land on.
+ */
+function buildNews(g, m) {
+  const label = tr('news.title');
+  const M = MODES[m];
+  const s = CARD_SZ[m];
+  const desk = m === 'desktop';
+  const W = desk ? 20.4 : M.W;
+  const L = -W / 2;
+  let y;
+  if (desk) {
+    g.add(T(`${secNum('news')} / ${label.toUpperCase()}`, { font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, x: L, y: 4.9 }));
+    g.add(T(label, { font: F_DISPLAY, size: 1.3, x: L, y: 4.5, glow: COL.cyan, glowA: 0.3 }));
+    y = 2.75;
+  } else {
+    g.add(T(`${secNum('news')} / ${label.toUpperCase()}`, { font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, x: L, y: 0 }));
+    const hs = m === 'tablet' ? 1.2 : 1.05;
+    g.add(T(label, { font: F_DISPLAY, size: hs, x: L, y: -0.42, glow: COL.cyan, glowA: 0.3, fit: W }));
+    y = -0.42 - hs * 1.15 - 0.4;
+  }
+  for (const n of NEWS) {
+    const key = `news.items.${n.id}`;
+    const card = NewsCard({
+      w: W, s, owner: 'news',
+      // Beside the words where there is the width for it (and on short screens, where a picture above would fill the screen).
+      row: desk || SHORT,
+      date: formatDate(n.date).toUpperCase(),
+      title: tr(`${key}.title`),
+      body: [].concat(tr(`${key}.body`)),
+      image: n.image,
+      linkLabel: n.url && n.link ? up(`work.links.${n.link}`) : null,
+      onClick: n.url ? openUrl(n.url) : undefined,
+    });
+    const holder = new THREE.Group();
+    holder.position.set(0, y - card.userData.h / 2, 0);
+    holder.add(card);
+    g.add(holder);
+    y -= card.userData.h + M.gap;
+  }
+  g.userData.bounds = { top: desk ? 5.2 : 0, bottom: y + M.gap, cx: 0 };
+}
+
 function buildContact(g, m) {
   const c = { ax: 'center', align: 'center' };
   if (m === 'desktop') {
-    g.add(T(`04 / ${up('contact.label')}`, { ...c, font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, y: 3.2 }));
+    g.add(T(`${secNum('contact')} / ${up('contact.label')}`, { ...c, font: F_MED, size: 0.22, color: COL.mint, ls: 0.3, y: 3.2 }));
     g.add(T(tr('contact.title'), { ...c, font: F_DISPLAY, size: 1.5, y: 2.7, glow: COL.cyan, glowA: 0.35, fit: 16 }));
     g.add(T(tr('contact.lead'), { ...c, size: 0.34, color: COL.muted, y: 0.4, fit: 16 }));
     const b = Button(EMAIL_LABEL(), { w: 8, h: 1.3, size: 0.4, owner: 'contact', primary: true, onClick: mail });
     b.position.set(0, -1.4, 0);
     const socials = SocialRow('contact', 0.85, 0.36, 0.35);
     socials.position.set(0, -2.85, 0);
-    const p = Button(up('footer.privacy'), { w: 5.2, h: 0.7, size: 0.16, owner: 'contact', onClick: goPrivacy });
-    p.position.set(0, -3.85, 0);
-    g.add(b, socials, p);
+    const cr = Button(up('footer.careers'), { w: 4.6, h: 0.7, size: 0.16, owner: 'contact', onClick: goCareers });
+    cr.position.set(-2.45, -3.85, 0);
+    const p = Button(up('footer.privacy'), { w: 4.6, h: 0.7, size: 0.16, owner: 'contact', onClick: goPrivacy });
+    p.position.set(2.45, -3.85, 0);
+    g.add(b, socials, cr, p);
     g.userData.bounds = { top: 3.5, bottom: -4.25, cx: 0 };
     return;
   }
   const tab = m === 'tablet';
   const CW = MODES[m].colW;
   let y = 0;
-  g.add(T(`04 / ${up('contact.label')}`, { ...c, font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, y }));
+  g.add(T(`${secNum('contact')} / ${up('contact.label')}`, { ...c, font: F_MED, size: 0.24, color: COL.mint, ls: 0.3, y }));
   y -= 0.24 + 0.35;
   const ts = tab ? 1.3 : 0.95;
   g.add(T(tr('contact.title'), { ...c, font: F_DISPLAY, size: ts, maxWidth: CW, lh: 1.1, y, glow: COL.cyan, glowA: 0.35 }));
@@ -1473,17 +1808,23 @@ function buildContact(g, m) {
   const socials = SocialRow('contact', sd, 0.42, 0.4);
   socials.position.set(0, y - sd / 2, 0);
   y -= sd + 0.35;
-  const pB = Button(up('footer.privacy'), { w: tab ? 8 : CW, h: sh, size: 0.2, owner: 'contact', onClick: goPrivacy });
-  pB.position.set(0, y - sh / 2, 0);
+  // Careers and privacy: side by side on tablets, stacked on phones.
+  const lw = tab ? (CW - 0.3) / 2 : CW;
+  const cB = Button(up('footer.careers'), { w: lw, h: sh, size: 0.2, owner: 'contact', onClick: goCareers });
+  const pB = Button(up('footer.privacy'), { w: lw, h: sh, size: 0.2, owner: 'contact', onClick: goPrivacy });
+  cB.position.set(tab ? -(lw + 0.3) / 2 : 0, y - sh / 2, 0);
+  if (!tab) y -= sh + 0.25;
+  pB.position.set(tab ? (lw + 0.3) / 2 : 0, y - sh / 2, 0);
   y -= sh;
-  g.add(b, socials, pB);
+  g.add(b, socials, cB, pB);
   g.userData.bounds = { top: 0, bottom: y, cx: 0 };
 }
 
 const BUILDERS = {
   home: buildHome,
   work: buildWork,
-  services: (g, m) => buildCardsSection(g, 'services', '03', SERVICE_ICONS, m),
+  news: buildNews,
+  services: (g, m) => buildCardsSection(g, 'services', secNum('services'), SERVICE_ICONS, m),
   contact: buildContact,
 };
 
@@ -1698,7 +2039,7 @@ function buildHud(m) {
       E.burgerBars.forEach((bar) => bar.material.color.set(v > 0.5 ? COL.mint : COL.text));
     });
     E.menuPanel = null; // sized in layoutHud
-    // Extra row in the open menu: social icons + privacy
+    // Extra rows in the open menu: social icons + careers, then privacy
     E.mSocials = SOCIALS.map((s) => {
       const icon = socialIcon(s.id, 16, COL.text, true);
       const hit = HitPlane();
@@ -1709,7 +2050,10 @@ function buildHud(m) {
     E.mPrivacy = T(up('footer.privacy'), { font: F_MED, size: 11, ls: 0.15, ax: 'right', ay: 'middle', hud: true, color: COL.muted, onSync: relayout });
     E.mPrivacyHit = HitPlane();
     addHit(E.mPrivacyHit, 'hud', goPrivacy, (v) => { E.mPrivacy.color = v > 0.5 ? COL.mint : COL.muted; }, () => menuOpen);
-    hud.add(E.mPrivacy, E.mPrivacyHit, E.burger, E.toggleHit);
+    E.mCareers = T(up('footer.careers'), { font: F_MED, size: 11, ls: 0.15, ax: 'right', ay: 'middle', hud: true, color: COL.muted, onSync: relayout });
+    E.mCareersHit = HitPlane();
+    addHit(E.mCareersHit, 'hud', goCareers, (v) => { E.mCareers.color = v > 0.5 ? COL.mint : COL.muted; }, () => menuOpen);
+    hud.add(E.mPrivacy, E.mPrivacyHit, E.mCareers, E.mCareersHit, E.burger, E.toggleHit);
   } else {
     // Waypoint rail: a node per section (click to fly there) and a marker that
     // travels along it with the camera. The name of the section you are in, or
@@ -1735,7 +2079,7 @@ function buildHud(m) {
     });
     E.marker = flat(11, 11, COL.mint, 1, 1002);
     E.marker.rotation.z = Math.PI / 4;
-    E.keys = T(up('nav.keys'), { font: F_MED, size: 9, ls: 0.2, ax: 'right', ay: 'middle', hud: true, color: COL.muted });
+    E.keys = T(up('nav.keys', { n: SECTIONS.length }), { font: F_MED, size: 9, ls: 0.2, ax: 'right', ay: 'middle', hud: true, color: COL.muted });
     E.keys.fillOpacity = 0.75;
     hud.add(E.keys);
   }
@@ -1757,11 +2101,16 @@ function buildHud(m) {
     E.privacy = T(up('footer.privacy'), { font: F_MED, size: Z.foot, ls: 0.15, ax: 'right', ay: 'middle', hud: true, color: COL.muted, onSync: relayout });
     E.privacyHit = HitPlane();
     addHit(E.privacyHit, 'hud', goPrivacy, (v) => { E.privacy.color = v > 0.5 ? COL.mint : COL.muted; });
-    hud.add(E.privacy, E.privacyHit);
+    E.careers = T(up('footer.careers'), { font: F_MED, size: Z.foot, ls: 0.15, ax: 'right', ay: 'middle', hud: true, color: COL.muted, onSync: relayout });
+    E.careersHit = HitPlane();
+    addHit(E.careersHit, 'hud', goCareers, (v) => { E.careers.color = v > 0.5 ? COL.mint : COL.muted; }, () => E.careersOn);
+    hud.add(E.privacy, E.privacyHit, E.careers, E.careersHit);
   }
   // Bottom prompt: says what comes next (more of this section, the next section,
   // or back to the start) and does it when clicked or tapped.
   E.nextLabels = { more: up('nav.more'), top: up('nav.top'), next: LABELS.map((l) => `${up('nav.next')} · ${l}`) };
+  // Room the widest prompt needs (the footer's links keep clear of it).
+  E.nextW = Math.max(...[E.nextLabels.more, E.nextLabels.top, ...E.nextLabels.next].map((l) => l.length)) * Z.hint * 0.95 + 40;
   E.next = T(E.nextLabels.next[1], { font: F_MED, size: Z.hint, ls: 0.3, ax: 'center', ay: 'middle', hud: true, color: COL.text });
   E.next.fillOpacity = 0;
   const cv = Z.hint * 0.5;
@@ -1868,8 +2217,9 @@ function layoutHud() {
 
     // Drop-down menu panel under the toggle
     const pw = Math.min(hw - m * 2, 320);
-    const row = Math.min(Z.item * 2.5, (hh - 160) / 6);
-    const ph = 24 + row * 4 + 104;
+    const rows = E.items.length;
+    const row = Math.min(Z.item * 2.5, (hh - 160) / (rows + 2));
+    const ph = 24 + row * rows + 104;
     const pTop = top - 28;
     const pRight = right;
     if (!E.menuPanel || E.menuPanel.userData.w !== pw || E.menuPanel.userData.h !== ph) {
@@ -1888,7 +2238,7 @@ function layoutHud() {
       placeHit(hit, pRight - pw / 2, y, pw, row);
       t.userData.w = textWidth(t, LABELS[i].length * Z.item * 0.8);
     });
-    const yb = pTop - 24 - row * 4 - 26;
+    const yb = pTop - 24 - row * rows - 26;
     const pillW = Z.lang * 4.2;
     const pl = pRight - pw + 26 + pillW / 2;
     E.langPill.position.set(pl, yb, 0);
@@ -1898,13 +2248,17 @@ function layoutHud() {
     E.mPrivacy.position.set(pRight - 26, yp, 0);
     const mpw = textWidth(E.mPrivacy, 160);
     placeHit(E.mPrivacyHit, pRight - 26 - mpw / 2, yp, mpw + 20, 40);
+    // Careers sits above it, at the right of the language and social row.
+    E.mCareers.position.set(pRight - 26, yb, 0);
+    const mcw = textWidth(E.mCareers, 70);
+    placeHit(E.mCareersHit, pRight - 26 - mcw / 2, yb, mcw + 20, 40);
     E.mSocials.forEach(({ icon, hit }, i) => {
       const sx = pl + pillW / 2 + 30 + i * 40;
       icon.position.set(sx, yb, 0);
       placeHit(hit, sx, yb, 40, 44);
       icon.visible = hit.visible = menuOpen;
     });
-    [E.langPill, E.lang, E.langHit, E.mPrivacy, E.mPrivacyHit].forEach((o) => { o.visible = menuOpen; });
+    [E.langPill, E.lang, E.langHit, E.mPrivacy, E.mPrivacyHit, E.mCareers, E.mCareersHit].forEach((o) => { o.visible = menuOpen; });
   }
 
   E.dim.scale.set(hw, hh, 1);
@@ -1926,6 +2280,19 @@ function layoutHud() {
     E.privacy.position.set(x, bottom, 0);
     placeHit(E.privacyHit, x - pw / 2, bottom, pw + 16, 36);
     x -= pw + 28;
+    // Careers, where the line has room for it beside what else is on it: the
+    // prompt in the middle, or the copyright when the prompt has its own line.
+    // (It is also in the Contact section and, on narrow screens, in the menu.)
+    const cw = textWidth(E.careers, 70);
+    const blockLeft = x - cw - 28 - E.socials.length * (isz + 18);
+    const keepClear = !E.compact || SHORT ? E.nextW / 2 : left + textWidth(E.copy, 190) + 24;
+    E.careersOn = blockLeft > keepClear;
+    E.careers.visible = E.careersHit.visible = E.careersOn;
+    if (E.careersOn) {
+      E.careers.position.set(x, bottom, 0);
+      placeHit(E.careersHit, x - cw / 2, bottom, cw + 16, 36);
+      x -= cw + 28;
+    }
   }
   // Social icons, right to left, in reverse so they read in SOCIALS order.
   [...E.socials].reverse().forEach(({ icon, hit }) => {
