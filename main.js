@@ -1429,19 +1429,14 @@ function buildHome(g, m) {
     g.add(Phonetic({ size: 0.27, x: L + 0.12, y: 0.22 }));
     g.add(T(tr('home.tagline'), { font: F_MED, size: 0.62, color: COL.mint, x: L, y: -0.4, glow: COL.mint, glowA: 0.25, fit: 13.2 }));
     g.add(T(tr('home.motto'), { font: F_MED, size: 0.38, x: L, y: -1.42, fit: 9 }));
-    g.add(T(tr('home.lead'), { size: 0.3, color: COL.muted, lh: 1.55, maxWidth: 9, x: L, y: -2.08 }));
-    const b1 = Button(up('home.ctaWork'), { w: 4.2, owner: 'home', primary: true, onClick: () => go(1) });
-    b1.position.set(L + 2.1, -3.9, 0);
-    const b2 = Button(EMAIL_LABEL(), { w: 5.4, owner: 'home', onClick: mail });
-    b2.position.set(L + 4.5 + 2.7, -3.9, 0);
-    g.add(b1, b2);
-    const teaser = Teaser({ size: 0.21, h: 0.62, maxW: 10, owner: 'home' });
+    g.add(T(tr('home.lead'), { size: 0.3, color: COL.muted, lh: 1.55, maxWidth: 10.6, x: L, y: -2.08 }));
+    const teaser = Teaser({ size: 0.27, h: 0.84, maxW: 12, owner: 'home' });
     if (teaser) {
-      teaser.position.set(L, -4.98, 0);
+      teaser.position.set(L, -4.0, 0);
       g.add(teaser);
     }
     crystal.position.set(6.0, 0, 0); // clear of the waypoint rail on narrower windows
-    g.userData.bounds = { top: 4.1, bottom: teaser ? -5.45 : -4.5, cx: -0.6 };
+    g.userData.bounds = { top: 4.1, bottom: teaser ? -4.6 : -3.5, cx: -0.6 };
     return;
   }
   if (m === 'tablet' && SHORT) {
@@ -1461,18 +1456,11 @@ function buildHome(g, m) {
     y -= 0.33 + 0.2;
     g.add(T(tr('home.lead'), { size: 0.29, color: COL.muted, lh: 1.5, maxWidth: CW, x: L, y }));
     y -= estLines(tr('home.lead'), 0.29, CW) * 0.29 * 1.5 + 0.4;
-    const b1 = Button(up('home.ctaWork'), { w: 3.6, h: 0.9, size: 0.22, owner: 'home', primary: true, onClick: () => go(1) });
-    b1.position.set(L + 1.8, y - 0.45, 0);
-    const b2 = Button(EMAIL_LABEL(), { w: 4.4, h: 0.9, size: 0.22, owner: 'home', onClick: mail });
-    b2.position.set(L + 3.6 + 0.3 + 2.2, y - 0.45, 0);
-    g.add(b1, b2);
-    y -= 0.9;
-    const teaser = Teaser({ size: 0.2, h: 0.58, maxW: CW, owner: 'home' });
+    const teaser = Teaser({ size: 0.24, h: 0.8, maxW: CW, owner: 'home' });
     if (teaser) {
-      y -= 0.26;
-      teaser.position.set(L, y - 0.29, 0);
+      teaser.position.set(L, y - 0.4, 0);
       g.add(teaser);
-      y -= 0.58;
+      y -= 0.8;
     }
     crystal.scale.setScalar(0.55);
     crystal.position.set(4.4, y / 2, -0.5);
@@ -1506,19 +1494,9 @@ function buildHome(g, m) {
   const lw = CW * 0.96;
   column.push(T(tr('home.lead'), { ...c, size: ls, color: COL.muted, lh: 1.55, maxWidth: lw, y }));
   y -= estLines(tr('home.lead'), ls, lw) * ls * 1.55 + 0.6;
-  const bh = 1.05;
-  const bw = tab ? 6.4 : CW;
-  const b1 = Button(up('home.ctaWork'), { w: bw, h: bh, size: 0.27, owner: 'home', primary: true, onClick: () => go(1) });
-  b1.position.set(0, y - bh / 2, 0);
-  y -= bh + 0.3;
-  const b2 = Button(EMAIL_LABEL(), { w: bw, h: bh, size: 0.27, owner: 'home', onClick: mail });
-  b2.position.set(0, y - bh / 2, 0);
-  y -= bh;
-  column.push(b1, b2);
-  const th = tab ? 0.74 : 0.7;
-  const teaser = Teaser({ size: tab ? 0.25 : 0.23, h: th, maxW: CW, center: true, owner: 'home' });
+  const th = tab ? 0.95 : 0.9;
+  const teaser = Teaser({ size: tab ? 0.3 : 0.26, h: th, maxW: CW, center: true, owner: 'home' });
   if (teaser) {
-    y -= 0.3;
     teaser.position.set(0, y - th / 2, 0);
     y -= th;
     column.push(teaser);

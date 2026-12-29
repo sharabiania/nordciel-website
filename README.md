@@ -84,7 +84,7 @@ News items are listed, newest first, in `news.js`. Each is a card as wide as the
 The section scrolls when the items are taller than the screen. On wide screens the picture sits beside the
 words; on phones and upright tablets it sits above them (`NewsCard`, `buildNews` in `main.js`).
 
-**Home teaser:** the newest item shows as a small pill under the buttons on the home screen (`Teaser`), which
+**Home teaser:** the newest item shows as a pill under the words on the home screen, the only button there (`Teaser`), which
 flies to the News section. It is labelled *New* for 60 days after the item's date (`NEW_FOR_DAYS`), then *News*.
 
 ## Services section
