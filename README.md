@@ -87,6 +87,12 @@ words; on phones and upright tablets it sits above them (`NewsCard`, `buildNews`
 **Home teaser:** the newest item shows as a pill under the words on the home screen, the only button there (`Teaser`), which
 flies to the News section. It is labelled *New* for 60 days after the item's date (`NEW_FOR_DAYS`), then *News*.
 
+## Visitor numbers
+
+Visits are counted by Cloudflare Web Analytics (dash.cloudflare.com, Web analytics, in the Nordciel account). It uses no
+cookies. The script is at the end of every HTML page; a new page needs the same lines. The privacy policy describes it
+(`privacy.site` in the locale files).
+
 ## Services section
 
 The services are the list `services.items` in the locale files (`title`, `body`), in the same order in every
