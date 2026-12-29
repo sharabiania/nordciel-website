@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Nordciel — Des logiciels sous le ciel du Nord",
-    "description": "Nordciel est un studio canadien qui crée des applications, des jeux et des logiciels sur mesure.",
+    "title": "Nordciel — Studio canadien d’applications, de jeux et de logiciels",
+    "description": "Nordciel est un studio logiciel canadien. Nous créons des applications mobiles et web, des jeux Roblox et web et des logiciels sur mesure, et nous offrons des services-conseils.",
     "ogDescription": "Applications, jeux et logiciels — conçus au Canada, sous le ciel du Nord."
   },
   "nav": {
@@ -193,6 +193,7 @@
   },
   "privacy": {
     "metaTitle": "Politique de confidentialité — Nordciel",
+    "metaDescription": "Comment Nordciel Inc. traite les renseignements personnels dans ses applications et ses jeux : ce que nous recueillons ou non, et vos droits.",
     "title": "Politique de confidentialité",
     "updated": "Dernière mise à jour : 2 décembre 2026",
     "home": "Accueil",

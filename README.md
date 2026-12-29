@@ -111,6 +111,18 @@ for the *Apply* button, which opens an email). To add a role, copy an article, g
 be linked directly, as `careers.html#game-tester`) and add its words to the locales. To close one, delete its
 article and its words; also update `careers.metaDescription` and `careers.lead`, which name the roles.
 
+## Search engines
+
+- `robots.txt` lets every crawler in and points to `sitemap.xml`, which lists each page in each language. When you
+  add a page or a language, add it there, and give the page the same `<head>` tags as `careers.html` (title,
+  description, `og:` tags, `hreflang` links).
+- `updateCanonical` in `i18n.js` sets each page's canonical link. Do not also write one in the HTML: the French
+  pages are the same files, and would be taken for copies of the English ones.
+- `og-image.png` (1200 × 630) is the picture shown when a link to the site is shared. `logo.png` is the logo named in
+  the structured data (JSON-LD) in `index.html`, and the icon on phones.
+- `googlea4381bcb4fa33b4c.html` and the `google-site-verification` tag in `index.html` prove to Google who owns the
+  site. Keep them, or Search Console access is lost.
+
 ## Languages
 
 Text lives in `locales/<lang>.json`. To add a language, copy `en.json`, translate it and add the

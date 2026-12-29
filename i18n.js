@@ -14,6 +14,8 @@ export const LANGUAGES = { en: 'English', fr: 'Français' };
 // How each language writes dates.
 const LOCALES = { en: 'en-CA', fr: 'fr-CA' };
 const DEFAULT = 'en';
+// The public address of the site, for canonical links.
+const ORIGIN = 'https://nordciel.com';
 const STORAGE_KEY = 'nordciel.lang';
 
 let base = {};
@@ -90,6 +92,27 @@ export function applyDom(root = document) {
     el.href = withLang(other);
   });
   applyEmailLinks(root);
+  updateCanonical();
+}
+
+/**
+ * Tell search engines the one address of this page in this language, whatever
+ * address it was opened at (/index.html, /careers, ?utm_source=...). It is set here
+ * and not in the HTML because ?lang=fr is served the same file as English:
+ * a fixed link there would call the French page a copy of the English one.
+ */
+function updateCanonical() {
+  let path = location.pathname.replace(/\/index(\.html)?$/, '/');
+  if (!path.endsWith('/') && !path.endsWith('.html')) path += '.html';
+  const href = ORIGIN + path + (lang === DEFAULT ? '' : `?lang=${lang}`);
+  let link = document.querySelector('link[rel="canonical"]');
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'canonical';
+    document.head.append(link);
+  }
+  link.href = href;
+  document.querySelector('meta[property="og:url"]')?.setAttribute('content', href);
 }
 
 function withLang(code) {
@@ -110,7 +133,11 @@ export async function setLang(code, { remember = true } = {}) {
 
 export function onLangChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 
-export async function initI18n() {
+let started;
+/** Load the language and fill the page. Safe to call from several scripts: it runs once. */
+export function initI18n() { return (started ??= start()); }
+
+async function start() {
   base = await load(DEFAULT);
   const code = detect();
   try {

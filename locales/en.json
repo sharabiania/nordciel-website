@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Nordciel — Software under the northern sky",
-    "description": "Nordciel is a Canadian studio making apps, games and custom software.",
+    "title": "Nordciel — Canadian studio for apps, games and custom software",
+    "description": "Nordciel is a Canadian software studio. We design and build mobile and web apps, Roblox and web games, and custom software, and we offer technical consulting.",
     "ogDescription": "Apps, games and software — made in Canada, under the northern sky."
   },
   "nav": {
@@ -193,6 +193,7 @@
   },
   "privacy": {
     "metaTitle": "Privacy Policy — Nordciel",
+    "metaDescription": "How Nordciel Inc. handles personal information in its apps and games: what we collect, what we do not, and your rights.",
     "title": "Privacy Policy",
     "updated": "Last updated: December 2, 2026",
     "home": "Home",
