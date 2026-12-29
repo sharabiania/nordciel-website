@@ -61,6 +61,11 @@
         "body": "Run a small moving crew: pack the truck, survive the drive and unload every box without breaking Grandma's vase.",
         "status": "In development"
       },
+      "reblossom": {
+        "title": "Reblossom",
+        "body": "Quit smoking or any other habit: every day without it grows a tree, and each full week blossoms and joins your forest.",
+        "status": "Coming soon"
+      },
       "canadaPaycheque": {
         "title": "Canada Paycheque",
         "body": "Estimates your take-home pay in every province and territory: income tax, CPP/QPP, EI and QPIP.",
@@ -82,6 +87,15 @@
     "title": "News",
     "new": "New",
     "items": {
+      "reblossomComing": {
+        "title": "Reblossom is coming to Android",
+        "body": [
+          "We are getting our next app ready. Reblossom helps you quit smoking, or any other habit you want to leave behind: vaping, alcohol, sugar, social media, or one you name yourself.",
+          "Every day free of the habit grows a tree. After seven days it blossoms and joins your forest, so a full year is a forest of 52. A slip never cuts down what you have grown: the tree rests for a day, and you carry on.",
+          "There is no account to create, and what you log stays on your phone. Reblossom is in testing now, and will come to Google Play in English and French."
+        ],
+        "alt": "Reblossom key art: a cherry tree in full pink blossom in a green meadow at dawn, beside the Reblossom name and its flower logo."
+      },
       "rainbowDreamObbyBeta": {
         "title": "Rainbow Dream Obby opens in beta",
         "body": [

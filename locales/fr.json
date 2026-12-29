@@ -61,6 +61,11 @@
         "body": "Dirigez une petite équipe de déménageurs : remplissez le camion, survivez à la route et déchargez tout sans casser le vase de grand-maman.",
         "status": "En développement"
       },
+      "reblossom": {
+        "title": "Reblossom",
+        "body": "Arrêtez de fumer ou défaites-vous d'une autre habitude : chaque jour sans elle fait grandir un arbre, et chaque semaine complète fleurit et rejoint votre forêt.",
+        "status": "Bientôt disponible"
+      },
       "canadaPaycheque": {
         "title": "Canada Paycheque",
         "body": "Estime votre salaire net dans chaque province et territoire : impôt sur le revenu, RPC/RRQ, AE et RQAP.",
@@ -82,6 +87,15 @@
     "title": "Nouvelles",
     "new": "Nouveau",
     "items": {
+      "reblossomComing": {
+        "title": "Reblossom arrive sur Android",
+        "body": [
+          "Nous préparons notre prochaine application. Reblossom vous aide à arrêter de fumer, ou à laisser derrière vous une autre habitude : le vapotage, l'alcool, le sucre, les réseaux sociaux, ou celle que vous nommez vous-même.",
+          "Chaque jour sans l'habitude fait grandir un arbre. Au bout de sept jours, il fleurit et rejoint votre forêt : une année complète donne une forêt de 52 arbres. Un écart n'abat jamais ce que vous avez fait pousser : l'arbre se repose une journée, et vous continuez.",
+          "Aucun compte à créer, et ce que vous notez reste sur votre téléphone. Reblossom est en phase de test et arrivera sur Google Play en français et en anglais."
+        ],
+        "alt": "Illustration de Reblossom : un cerisier en pleine floraison rose dans un pré vert à l'aube, à côté du nom Reblossom et de son logo en forme de fleur."
+      },
       "rainbowDreamObbyBeta": {
         "title": "Rainbow Dream Obby arrive en bêta",
         "body": [

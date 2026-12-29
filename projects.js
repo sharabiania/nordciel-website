@@ -27,6 +27,7 @@ export const CATEGORIES = [
   {
     id: 'apps',
     projects: [
+      { id: 'reblossom', kind: 'android', icon: 'tree' },
       { id: 'canadaPaycheque', kind: 'android', icon: 'paycheque' },
       { id: 'pianotes', kind: 'android', icon: 'piano' },
       { id: 'speedReader', kind: 'webApp', icon: 'reader' },

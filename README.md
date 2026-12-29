@@ -45,7 +45,7 @@ All in `main.js`:
   and miniatures sit on layers above the glass.
 - **Card miniatures** are small low-poly models (`mini` / `MINIS`), one per project and service, each with a
   short loop that shows what the thing does: blocks of a city turning one by one, a hopper crossing an obby,
-  a truck on the road, coins stacking, piano keys playing, words flashing over a book, a compass needle settling
+  a truck on the road, a tree coming into blossom, coins stacking, piano keys playing, words flashing over a book, a compass needle settling
   on north. Hovering a card speeds
   its miniature up. To add one, add an entry to `MINIS` and use its name as `icon` in `projects.js`.
 - **Camera**: orbit parallax around the content centre, pitch with scroll speed, gentle idle drift.

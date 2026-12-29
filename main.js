@@ -738,6 +738,43 @@ const MINIS = {
     });
   }, { glow: COL.mint }),
 
+  // Reblossom: a tree grows for seven days, one lamp lit for each, then blossoms.
+  tree: () => mini((g, tick) => {
+    const tree = at(new THREE.Group(), 0, FLOOR, -0.06);
+    const trunk = at(new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.06, 0.34, 7), matte(TINT.paper, 0.2)), 0, 0.17, 0);
+    const crown = [[0, 0.5, 0, 0.19], [-0.19, 0.42, 0.03, 0.14], [0.19, 0.43, -0.02, 0.145], [-0.1, 0.62, -0.05, 0.13], [0.12, 0.61, 0.04, 0.125], [0.02, 0.4, 0.15, 0.12]]
+      .map(([x, y, z, r]) => orb(r, COL.mint, x, y, z, 0.4));
+    tree.add(trunk, ...crown);
+    const days = [0, 1, 2, 3, 4, 5, 6].map((i) => orb(0.024, TINT.slate, -0.33 + i * 0.11, FLOOR + 0.03, 0.34, 0.4));
+    const petals = [0, 1, 2, 3, 4].map(() => box(0.03, 0.006, 0.022, TINT.pink, 0, 0, 0, 0.8));
+    g.add(tree, ...days, ...petals);
+    const leaf = new THREE.Color(COL.mint);
+    const bloom = new THREE.Color(TINT.pink);
+    const off = new THREE.Color(TINT.slate);
+    tick((t) => {
+      const p = (t * 1.1) % 12; // seven days, then the blossom, then a new tree
+      const out = clamp((12 - p) / 0.5, 0, 1);
+      const grown = clamp(p / 7, 0, 1) * out;
+      const pink = smooth(p, 6.6, 7.8);
+      tree.scale.setScalar(0.18 + 0.82 * grown);
+      crown.forEach((m, i) => {
+        m.scale.setScalar(tiny(clamp(grown * 7 - i * 0.8, 0, 1)));
+        m.material.color.copy(leaf).lerp(bloom, pink);
+        m.material.emissive.copy(m.material.color);
+      });
+      days.forEach((m, i) => {
+        m.material.color.copy(off).lerp(bloom, clamp((p - i) * 3, 0, 1) * out);
+        m.material.emissive.copy(m.material.color);
+      });
+      petals.forEach((m, i) => {
+        const f = (t * 0.35 + i / 5) % 1;
+        m.position.set(-0.24 + i * 0.12 + Math.sin(t * 1.6 + i * 2) * 0.05, FLOOR + 0.5 * (1 - f), 0.12 + (i % 2) * 0.08);
+        m.rotation.set(t * 2 + i, t + i, 0);
+        m.scale.setScalar(tiny(pink * out * Math.sin(Math.PI * f)));
+      });
+    });
+  }, { glow: TINT.pink }),
+
   // Canada Paycheque: pay comes in, deductions come off, and what is left is yours.
   paycheque: () => mini((g, tick) => {
     const stacks = [[-0.3, 6, COL.mint], [0, 2, COL.violet], [0.3, 4, COL.cyan]];

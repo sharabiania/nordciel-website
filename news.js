@@ -15,6 +15,11 @@
 
 export const NEWS = [
   {
+    id: 'reblossomComing',
+    date: '2026-12-29',
+    image: 'news/reblossom-coming-soon.jpg',
+  },
+  {
     id: 'rainbowDreamObbyBeta',
     date: '2026-12-02',
     image: 'news/rainbow-dream-obby-beta.jpg',
